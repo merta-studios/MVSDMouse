@@ -2,9 +2,10 @@
 #SingleInstance Off
 #Include Lib\Modus.ahk
 #Include Lib\Design.ahk
+#Include Lib\Emote.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.1.0.0
+;@Ahk2Exe-SetVersion 2.2.0.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -29,6 +30,7 @@ if !A_IsCompiled && !HasArgument("--dev") {
     ExitApp(2)
 }
 
+emoteSlotRaw := ReadSetting("EmoteSlot", "top")
 App := {
     Module: ReadSetting("ModuleActive", "0") = "1",
     ToggleKey: ReadSetting("ToggleKey", "F8"),
@@ -40,10 +42,22 @@ App := {
     Forwarded: false,
     HiddenNotice: false,
     LastState: "",
-    ShuttingDown: false
+    ShuttingDown: false,
+    EmoteEnabled: ReadSetting("EmoteEnabled", "0") = "1",
+    EmoteSlot: emoteSlotRaw,
+    EmoteArmed: true,
+    EmoteInFlight: false,
+    EmoteRDown: false,
+    EmoteCursorSet: false,
+    EmoteCursor: {X: 0, Y: 0},
+    EmotePhase3Start: 0
 }
 if !ValidToggleKey(App.ToggleKey)
     App.ToggleKey := "F8"
+
+; Emote-Slot nur aus der erlaubten Liste übernehmen.
+if !(App.EmoteSlot = "top" || App.EmoteSlot = "right" || App.EmoteSlot = "left" || App.EmoteSlot = "bottom")
+    App.EmoteSlot := "top"
 
 ; Ein deaktiviertes Modul startet auch über eine veraltete Autostart-Verknüpfung
 ; nicht als Hintergrundprogramm. Im normalen Fall wird diese bereits entfernt.
@@ -198,7 +212,7 @@ ShowPanel(*) {
     ; Öffnen der Einstellungen ist ebenfalls ein Fensterwechsel.
     if App.Mode.On
         StopMode("Einstellungen geöffnet")
-    App.Window.Show("w" Round(680 * App.UiScale) " h" Round(714 * App.UiScale))
+    App.Window.Show("w" Round(680 * App.UiScale) " h" Round(824 * App.UiScale))
     WinRestore("ahk_id " App.Window.Hwnd)
     WinActivate("ahk_id " App.Window.Hwnd)
     Render()
@@ -306,6 +320,31 @@ DisableModule(*) {
         MsgBox("Das Modul ist jetzt angehalten. Einstellungen oder Autostart konnten aber nicht vollständig geändert werden.`n`nBitte Win+R → shell:startup öffnen und die Verknüpfung 'MVSD Maus' entfernen. Danach gegebenenfalls erneut öffnen und deinstallieren.", "MVSD Maus", "Icon!")
     }
     ExitApp()
+}
+
+MakeSlotHandler(slot) {
+    ; Closure über den Slot-Wert – ein fester Slot pro Taste.
+    return (*) => SelectEmoteSlot(slot)
+}
+
+EmoteToggleClick(*) {
+    global App
+    App.EmoteEnabled := !App.EmoteEnabled
+    try WriteSetting("EmoteEnabled", App.EmoteEnabled ? "1" : "0")
+    if !App.EmoteEnabled
+        AbortEmoteFlow()
+    Render()
+}
+
+SelectEmoteSlot(slot) {
+    global App
+    if !(slot = "top" || slot = "right" || slot = "left" || slot = "bottom")
+        return
+    if App.EmoteSlot = slot
+        return
+    App.EmoteSlot := slot
+    try WriteSetting("EmoteSlot", slot)
+    Render()
 }
 
 SaveToggleKey(*) {
@@ -447,6 +486,8 @@ StopMode(reason := "Überwachung beendet", showToast := true) {
     wasOn := App.Mode.On
     App.Mode.Reset()
     ReleaseE()
+    if App.EmoteInFlight
+        AbortEmoteFlow()
     if wasOn && showToast
         App.Toast.Show(false)
     UpdateTrayState()
@@ -469,12 +510,142 @@ SelectSlot(number) {
     }
 }
 
+EmoteCheck() {
+    global App
+    if !App.Module || !App.Mode.On || !App.EmoteEnabled || App.EmoteInFlight
+        return
+    hwnd := App.Mode.Window
+    if !hwnd || MvsdWindows.Foreground() != hwnd
+        return
+    rect := EmoteDetect.ClientOf(hwnd)
+    if !rect
+        return
+    if EmoteDetect.BannerHits(rect) < 10 {
+        App.EmoteArmed := true
+        return
+    }
+    if !App.EmoteArmed
+        return
+    ; Wird das Emote-Panel bereits manuell angezeigt, hier nicht starten.
+    if EmoteDetect.PanelBBox(rect)
+        return
+    App.EmoteArmed := false
+    EmoteStart()
+}
+
+EmoteBlockKey(*) {
+    ; Leerhandler: die Taste wird damit geblockt (suppress).
+}
+
+EmoteStart() {
+    global App
+    App.EmoteInFlight := true
+    App.EmoteCursorSet := false
+    try {
+        point := Buffer(8, 0)
+        if DllCall("GetCursorPos", "Ptr", point) {
+            App.EmoteCursor := {X: NumGet(point, 0, "Int"), Y: NumGet(point, 4, "Int")}
+            App.EmoteCursorSet := true
+        }
+    } catch {
+        App.EmoteCursorSet := false
+    }
+    ; Gehaltene Bewegungstasten sofort beenden – sonst wäre keine Sperre nötig.
+    try SendEvent("{Blind}{w up}{a up}{s up}{d up}{space up}")
+    for key in ["w", "a", "s", "d", "space"] {
+        try Hotkey("*" key, EmoteBlockKey, "On")
+    }
+    SetTimer(EmoteBlockEnd, -1500)
+}
+
+EmoteBlockEnd() {
+    global App
+    if !App.EmoteInFlight
+        return
+    for key in ["w", "a", "s", "d", "space"] {
+        try Hotkey("*" key, "Off")
+    }
+    if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window
+        return AbortEmoteFlow()
+    App.EmotePhase3Start := A_TickCount64
+    try SendEvent("{Blind}{r down}")
+    App.EmoteRDown := true
+    SetTimer(EmotePanelPoll, 50)
+}
+
+EmotePanelPoll() {
+    global App
+    if !App.EmoteInFlight
+        return
+    if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window
+        return AbortEmoteFlow()
+    rect := EmoteDetect.ClientOf(App.Mode.Window)
+    if !rect
+        return AbortEmoteFlow()
+    panel := EmoteDetect.PanelBBox(rect)
+    if panel {
+        center := EmoteDetect.PanelCenter(panel)
+        point := EmoteDetect.SlotPoint(center, center.R, App.EmoteSlot)
+        try {
+            DllCall("SetCursorPos", "Int", point.X, "Int", point.Y)
+            SendEvent("{Blind}{LButton down}{LButton up}")
+            Sleep(30)
+        }
+        return CleanupEmoteFlow()
+    }
+    if A_TickCount64 - App.EmotePhase3Start > 2500
+        return AbortEmoteFlow()
+}
+
+ReleaseEmoteR() {
+    global App
+    if App.EmoteRDown {
+        try SendEvent("{Blind}{r up}")
+        App.EmoteRDown := false
+    }
+}
+
+RestoreEmoteCursor() {
+    global App
+    if App.EmoteCursorSet {
+        try DllCall("SetCursorPos", "Int", App.EmoteCursor.X, "Int", App.EmoteCursor.Y)
+        App.EmoteCursorSet := false
+    }
+}
+
+CleanupEmoteFlow() {
+    global App
+    SetTimer(EmotePanelPoll, 0)
+    for key in ["w", "a", "s", "d", "space"] {
+        try Hotkey("*" key, "Off")
+    }
+    ReleaseEmoteR()
+    RestoreEmoteCursor()
+    App.EmoteInFlight := false
+}
+
+AbortEmoteFlow() {
+    global App
+    if !App.EmoteInFlight
+        return
+    SetTimer(EmotePanelPoll, 0)
+    for key in ["w", "a", "s", "d", "space"] {
+        try Hotkey("*" key, "Off")
+    }
+    ReleaseEmoteR()
+    RestoreEmoteCursor()
+    App.EmoteArmed := true
+    App.EmoteInFlight := false
+}
+
 WatchFocus() {
     global App
     if !App.Module || !App.Mode.On
         return
     if MvsdWindows.Foreground() != App.Mode.Window
         StopMode("Fenster gewechselt")
+        return
+    EmoteCheck()
 }
 
 MousePress(*) {
@@ -573,6 +744,8 @@ Cleanup(reason, code) {
         ReleaseE()
         if App.Forwarded
             SendEvent("{Blind}{LButton up}")
+        if App.EmoteInFlight
+            AbortEmoteFlow()
     }
     if App.Mutex {
         DllCall("CloseHandle", "Ptr", App.Mutex)

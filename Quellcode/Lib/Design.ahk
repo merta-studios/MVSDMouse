@@ -6,7 +6,7 @@ CreatePanel() {
     global App, APP_TITLE
     work := MvsdWindows.WorkArea(MvsdWindows.Foreground())
     dpi := A_ScreenDPI / 96
-    App.UiScale := Min(dpi, (work.Bottom - work.Top - 76 * dpi) / 714,
+    App.UiScale := Min(dpi, (work.Bottom - work.Top - 76 * dpi) / 824,
         (work.Right - work.Left - 60 * dpi) / 680)
     App.ButtonStyles := Map()
     App.ButtonSubclass := CallbackCreate(OwnButtonSubclass, , 6)
@@ -32,7 +32,7 @@ CreatePanel() {
     g.AddText(UiOptions("x88 y61 w440 h22 BackgroundTrans"), "Weniger Tasten. Mehr Kontrolle.")
     AddRoundedPanel(g, 589, 32, 63, 27, "EAF2F0", 10)
     g.SetFont(UiFont("s9 w600 c337365"), "Segoe UI")
-    g.AddText(UiOptions("x589 y36 w63 h20 Center BackgroundTrans"), "v2.1")
+    g.AddText(UiOptions("x589 y36 w63 h20 Center BackgroundTrans"), "v2.2")
     g.AddText(UiOptions("x28 y96 w624 h1 BackgroundE2E8F0"))
 
     ; Modulstatus ist bewusst vom Spielmodus getrennt.
@@ -92,18 +92,36 @@ CreatePanel() {
     g.SetFont(UiFont("s9 w400 c78879A"), "Segoe UI")
     App.Feedback := g.AddText(UiOptions("x30 y542 w620 h21 BackgroundTrans"), "Feld anklicken, Taste drücken, speichern. Standard: F8.")
 
+    ; Automatisches Emote-Modul – nur aktiv, wenn MVSD Modus EIN ist.
+    g.SetFont(UiFont("s9 w600 c6B7B90"), "Segoe UI")
+    g.AddText(UiOptions("x28 y574 w500 h20 BackgroundTrans"), "AUTOMATISCHES EMOTE BEIM SIEG")
+    AddCard(g, 28, 596, 624, 92)
+
     g.SetFont(UiFont("s10 w600"), "Segoe UI")
-    App.ModuleButton := AddStyledButton(g, "x28 y582 w414 h44", "", "primary")
+    App.EmoteToggle := AddStyledButton(g, "x44 y611 w154 h34", "", "quiet")
+    App.EmoteToggle.OnEvent("Click", EmoteToggleClick)
+    g.SetFont(UiFont("s10 w600"), "Segoe UI")
+    App.EmoteSlotButtons := Map()
+    for spec in [{Slot: "top", Caption: "Oben", X: 212}, {Slot: "right", Caption: "Rechts", X: 312}, {Slot: "left", Caption: "Links", X: 412}, {Slot: "bottom", Caption: "Unten", X: 512}] {
+        btn := AddStyledButton(g, "x" spec.X " y611 w84 h34", spec.Caption, "quiet")
+        App.EmoteSlotButtons[spec.Slot] := btn
+        btn.OnEvent("Click", MakeSlotHandler(spec.Slot))
+    }
+    g.SetFont(UiFont("s9 w400 c78879A"), "Segoe UI")
+    App.EmoteHelp := g.AddText(UiOptions("x44 y652 w600 h26 BackgroundTrans"), "")
+
+    g.SetFont(UiFont("s10 w600"), "Segoe UI")
+    App.ModuleButton := AddStyledButton(g, "x28 y708 w414 h44", "", "primary")
     App.ModuleButton.OnEvent("Click", ModuleButtonClick)
-    App.CloseButton := AddStyledButton(g, "x456 y582 w196 h44", "", "secondary")
+    App.CloseButton := AddStyledButton(g, "x456 y708 w196 h44", "", "secondary")
     App.CloseButton.OnEvent("Click", (*) => ClosePanel())
     g.SetFont(UiFont("s9 w400 c7B8A9D"), "Segoe UI")
-    App.ModuleFootnote := g.AddText(UiOptions("x30 y634 w620 h20 BackgroundTrans"), "")
+    App.ModuleFootnote := g.AddText(UiOptions("x30 y760 w620 h20 BackgroundTrans"), "")
 
     g.SetFont(UiFont("s9 w400"), "Segoe UI")
-    AddStyledButton(g, "x22 y667 w139 h28", "Deinstallieren …", "quiet").OnEvent("Click", Uninstall)
+    AddStyledButton(g, "x22 y791 w139 h28", "Deinstallieren …", "quiet").OnEvent("Click", Uninstall)
     g.SetFont(UiFont("s8 w400 c8A97A8"), "Segoe UI")
-    g.AddText(UiOptions("x176 y664 w476 h32 Right BackgroundTrans"), "Vor Chat / Menüs pausieren · Not-Aus: Strg + Umschalt + F12`nNur Tasten-Tracking · Keine Anti-Cheat- oder Bann-Garantie")
+    g.AddText(UiOptions("x176 y788 w476 h32 Right BackgroundTrans"), "Vor Chat / Menüs pausieren · Not-Aus: Strg + Umschalt + F12`nNur Tasten-Tracking · Keine Anti-Cheat- oder Bann-Garantie")
 }
 
 RenderPanel() {
@@ -126,6 +144,17 @@ RenderPanel() {
     App.ModeKeyCard.SetFont(UiFont("s" size " w600 c5665A4"))
     App.ModeKeyCard.Text := label
     App.ModeHelp.Text := label " erneut oder ein Fensterwechsel: Modus vollständig AUS."
+
+    ; Automatisches Emote beim Sieg
+    App.EmoteToggle.Text := App.EmoteEnabled ? "EIN" : "AUS"
+    SetButtonKind(App.EmoteToggle, App.EmoteEnabled ? "soft" : "secondary")
+    for slot, btn in App.EmoteSlotButtons {
+        selected := App.EmoteEnabled && slot = App.EmoteSlot
+        SetButtonKind(btn, !App.EmoteEnabled ? "quiet" : selected ? "soft" : "secondary")
+    }
+    App.EmoteHelp.Text := App.EmoteEnabled
+        ? "Erkennung beim grünen ROUND-WON-Banner · Sperrt W A S D und Leertaste für 1,5 s · Slot wird angeklickt."
+        : "Standardmäßig ausgeschaltet. Erkennung greift nur im MVSD Modus."
 }
 
 AddCard(g, x, y, w, h) {

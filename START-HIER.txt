@@ -1,19 +1,26 @@
-MVSD MAUS 2.1 – UPDATE
+MVSD MAUS 2.2 – UPDATE
 =====================
 
 NEU
 ---
-1 = Messer: Linksklick wird zu E.
-2 = Gun: Linksklick ist wieder normal.
+Automatisches Emote beim Sieg
+- Aktiv aus der Oberfläche ein- und ausschaltbar, standardmäßig AUS.
+- Erkennung des grünen „ROUND WON“-Banners im Roblox-Fenster.
+- Dann werden W, A, S, D und Leertaste automatisch beendet und für 1,5 Sekunden
+  gesperrt (auch wenn gerade gedrückt).
+- Automatisches R-Drücken öffnet das Emote-Panel; der gewählte Slot wird sofort
+  angeklickt und der Mauszeiger unmerkbar in seine Ausgangsposition zurückgesetzt.
+- Slot wählbar: Oben / Rechts / Links / Unten.
+- Wird ausschließlich mit aktivem MVSD Modus ausgelöst. Best effort per
+  Pixelsuche; nicht für alle Fenstergrößen und Spielarten garantiert.
 
-Oben rechts gibt es ausschließlich diese zwei kurzen Hinweise:
-  MVSD Modus aktiviert
-  MVSD Modus deaktiviert
+UI
+--
+Die Einstellungsoberfläche wurde um eine Karte „Automatisches Emote beim Sieg“
+erweitert (Modul-Schalter + vier Slots).
+Die Oberfläche bleibt ansonsten unverändert.
 
-Ohne Beschreibung. Keine Meldung beim Itemwechsel.
-Neue Oberfläche mit übersichtlichen Karten, Tastenfeldern und eigenen Buttons.
-
-SO AKTUALISIERST DU VON VERSION 2.0
+SO AKTUALISIERST DU VON VERSION 2.1
 ----------------------------------
 1. Das BISHERIGE Programm öffnen.
 2. Dort „Modul deaktivieren und beenden“ wählen.
@@ -22,7 +29,7 @@ SO AKTUALISIERST DU VON VERSION 2.0
 3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
 4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
 5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
-6. Im Fenster muss v2.1 stehen.
+6. Im Fenster muss v2.2 stehen.
 
 Nicht deinstallieren, wenn du deine gespeicherte Umschalttaste behalten willst.
 Die Aktivierung ersetzt die ausgeschaltete alte Installation und behält die

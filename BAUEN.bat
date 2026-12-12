@@ -4,7 +4,7 @@ pushd "%~dp0"
 title MVSD Maus - EXE bauen
 
 echo.
-echo  MVSD MAUS - BUILDPAKET 2.1
+echo  MVSD MAUS - BUILDPAKET 2.2
 echo  ========================
 echo  Baut eine eigenstaendige 64-Bit-EXE fuer Windows 11.
 echo  Keine Installation, keine Adminrechte, kein Download beim Bauen.

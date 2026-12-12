@@ -4,7 +4,7 @@
 
 passed := 0
 failed := 0
-report := "MVSD Maus 2.1 – Zustandsprüfung (offline)`r`n`r`n"
+report := "MVSD Maus 2.1 – Zustandsprüfung (offline) – Regressionstest 2.2`r`n`r`n"
 Check(value, label) {
     global passed, failed, report
     if value
