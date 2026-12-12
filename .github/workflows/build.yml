@@ -12,23 +12,20 @@ jobs:
   build:
     name: EXE bauen (Windows)
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: Kompiliere MVSD-Maus.exe (Ahk2Exe)
-        shell: cmd
-        timeout-minutes: 6
-        run: |
-          "Werkzeuge\Ahk2Exe.exe" /in "Quellcode\MVSD-Maus.ahk" /out "MVSD-Maus.neu.exe" /base "Werkzeuge\AutoHotkey64.exe" /icon "Quellcode\App.ico" /compress 0 /silent > build-output.log 2>&1
-          set "RC=%ERRORLEVEL%"
-          type build-output.log
-          if not "%RC%"=="0" exit /b 1
-          if not exist "MVSD-Maus.neu.exe" exit /b 1
-          move /y "MVSD-Maus.neu.exe" "MVSD-Maus.exe"
-          echo OK: MVSD-Maus.exe erstellt
+      - name: Kompiliere MVSD-Maus.exe
+        uses: benmusson/ahk2exe-action@v1
+        with:
+          in: .\Quellcode\MVSD-Maus.ahk
+          out: .\MVSD-Maus.exe
+          icon: .\Quellcode\App.ico
+          target: x64
+          compression: none
 
       - name: EXE prüfen
         shell: pwsh
@@ -58,14 +55,6 @@ jobs:
         run: |
           $hash = (Get-FileHash "MVSD-Maus.exe" -Algorithm SHA256).Hash
           "$hash  MVSD-Maus.exe" | Set-Content "SHA256SUMS.exe.txt" -Encoding ascii
-
-      - name: Diagnose-Artefakt (nur bei Fehler)
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build-output.log
-          if-no-files-found: warn
 
       - name: EXE als Artefakt hochladen
         if: success()
