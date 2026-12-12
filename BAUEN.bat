@@ -15,6 +15,7 @@ if not exist "Werkzeuge\AutoHotkey64.exe" goto :missing
 if not exist "Quellcode\MVSD-Maus.ahk" goto :missing
 if not exist "Quellcode\Lib\Modus.ahk" goto :missing
 if not exist "Quellcode\Lib\Design.ahk" goto :missing
+if not exist "Quellcode\Lib\Emote.ahk" goto :missing
 if not exist "Quellcode\App.ico" goto :missing
 
 if exist "MVSD-Maus.neu.exe" del /q "MVSD-Maus.neu.exe" >nul 2>&1
