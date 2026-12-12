@@ -9,56 +9,56 @@ permissions:
   contents: write
 
 # 2.2: Ahk2Exe (32-Bit-GUI) hängt beim Kompilieren auf GitHub-Hosted-Windows-Runners.
-# Stattdessen derselbe nachgewiesene Pfad wie beim 2.1-Build (siehe Tests/PRUEFSTAND.txt):
-# Linux-Runner + Wine + xvfb (headless X-Display).
+# Stattdessen: Linux-Runner + WineHQ 11.0 (WoW64, 32-Bit-Apps in 64-Bit-Präfix) + xvfb.
 
 jobs:
   build:
     name: EXE bauen (Linux + Wine)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 20
 
     steps:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: Wine installieren (WineHQ 10.0, amd64+i386)
+      - name: WineHQ 11.0 (resolute) installieren
         run: |
           set -euxo pipefail
           {
-            sudo dpkg --add-architecture i386
+            sudo apt-get remove -y wine wine32 wine64 || true
             sudo apt-get update
-            apt-cache policy wine wine32 wine64 || true
-            sudo apt-get install -y --install-recommends wine wine32:i386 xvfb
+            sudo wget -NP /etc/apt/sources.list.d/ https://dl.winehq.org/wine-builds/ubuntu/dists/resolute/winehq-resolute.sources
+            sudo apt-get update
+            sudo apt-get install -y --install-recommends winehq-stable
+            export PATH=/opt/wine-stable/bin:$PATH
             wine --version
           } 2>&1 | tee build-output.log
 
-      - name: Wine initialisieren (wineboot --init)
+      - name: Wine initialisieren (wine --version)
         run: |
           set -euxo pipefail
+          export PATH=/opt/wine-stable/bin:$PATH
           xvfb-run -a wine --version 2>&1 | tee build-output.log
-          xvfb-run -a wineboot --init 2>&1 | tee -a build-output.log
 
       - name: Wine-Layout prüfen (Debug)
         run: |
           set -euxo pipefail
           {
-            echo "=== stock wine layout ==="
+            echo "=== /opt/wine-stable/bin ==="
+            ls -la /opt/wine-stable/bin || true
             which wine wine64 wineserver winecfg || true
-            ls -la /usr/lib/wine/ 2>&1 || true
-            ls -la /usr/lib/i386-linux-gnu/wine/ 2>&1 || true
-            echo "=== dpkg wine ==="
-            dpkg -l | grep -E "^ii +wine" || true
+            wineserver --version || true
           } 2>&1 | tee -a build-output.log
 
-      - name: Kompiliere mit Ahk2Exe (win32-Prefix)
+      - name: Kompiliere mit Ahk2Exe
         run: |
           set -euxo pipefail
-          xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
-            /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
-            /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
-            /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \
-            /icon "$GITHUB_WORKSPACE/Quellcode/App.ico" \
+          export PATH=/opt/wine-stable/bin:$PATH
+          xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \\
+            /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \\
+            /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \\
+            /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \\
+            /icon "$GITHUB_WORKSPACE/Quellcode/App.ico" \\
             /compress 0 /silent 2>&1 | tee -a build-output.log
           test -f "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe"
           mv "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" "$GITHUB_WORKSPACE/MVSD-Maus.exe"
