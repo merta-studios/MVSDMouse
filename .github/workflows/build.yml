@@ -17,13 +17,16 @@ jobs:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: EXE bauen (BAUEN.bat)
+      - name: BAUEN.bat ausführen (inkl. Log)
         shell: cmd
         run: |
-          call BAUEN.bat /ohne-pause
-          if errorlevel 1 exit /b 1
+          call BAUEN.bat /ohne-pause > build-output.log 2>&1
+          echo EXITCODE=%ERRORLEVEL%
+          type build-output.log
+        continue-on-error: true
 
       - name: EXE prüfen
+        if: success()
         shell: pwsh
         run: |
           $exe = "MVSD-Maus.exe"
@@ -47,12 +50,22 @@ jobs:
           "OK: $size Byte, Version 2.2.0.0, mit Emote-Modul"
 
       - name: SHA256-Prüfsumme
+        if: success()
         shell: pwsh
         run: |
           $hash = (Get-FileHash "MVSD-Maus.exe" -Algorithm SHA256).Hash
           "$hash  MVSD-Maus.exe" | Set-Content "SHA256SUMS.exe.txt" -Encoding ascii
 
+      - name: Diagnose-Artefakt (nur bei Fehler)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-output.log
+          if-no-files-found: error
+
       - name: EXE als Artefakt hochladen
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: MVSD-Maus-exe
