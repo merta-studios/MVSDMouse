@@ -45,8 +45,10 @@ jobs:
             }
             return $false
           }
-          if (-not (ContainsUtf16 "2.2.0.0")) { throw "EXE enthält keine Version 2.2.0.0" }
-          if (-not (ContainsUtf16 "AUTOMATISCHES EMOTE")) { throw "EXE enthält kein Emote-Modul" }
+          if (-not (Test-Path "build-output.log")) { "build-output.log fehlt" }
+          else { Get-Content "build-output.log" }
+          if (-not (ContainsUtf16 "2.2.0.0")) { throw "EXE enthält keine Version 2.2.0.0 (siehe build-output.log oben)" }
+          if (-not (ContainsUtf16 "AUTOMATISCHES EMOTE")) { throw "EXE enthält kein Emote-Modul (siehe build-output.log oben)" }
           "OK: $size Byte, Version 2.2.0.0, mit Emote-Modul"
 
       - name: SHA256-Prüfsumme
