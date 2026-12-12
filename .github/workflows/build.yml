@@ -22,13 +22,14 @@ jobs:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: Wine installieren (Ubuntu-Standard)
+      - name: Wine installieren (Ubuntu-Standard, 32-Bit-Support)
         run: |
           set -euxo pipefail
           {
+            sudo dpkg --add-architecture i386
             sudo apt-get update
             apt-cache policy wine wine32 wine64 || true
-            sudo apt-get install -y --install-recommends wine xvfb
+            sudo apt-get install -y --install-recommends wine wine32:i386 xvfb
             wine --version
           } 2>&1 | tee build-output.log
 
