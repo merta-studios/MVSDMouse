@@ -31,8 +31,8 @@ jobs:
             wget -qO - https://dl.winehq.org/wine-builds/winehq.key | sudo gpg --dearmor -o /etc/apt/keyrings/winehq-archive.key
             echo "deb [arch=amd64,i386 signed-by=/etc/apt/keyrings/winehq-archive.key] https://dl.winehq.org/wine-builds/ubuntu/ noble main" | sudo tee /etc/apt/sources.list.d/winehq.list
             sudo apt-get update
-            apt-cache policy winehq-stable || true
-            sudo apt-get install -y --install-recommends winehq-stable=10.0.0.0~noble-1 wine-stable-amd64=10.0.0.0~noble-1 wine-stable-i386=10.0.0.0~noble-1 xvfb
+            apt-cache policy wine-stable wine-stable-amd64 wine-stable-i386 winehq-stable || true
+            sudo apt-get install -y --install-recommends wine-stable-amd64=10.0.0.0~noble-1 wine-stable-i386=10.0.0.0~noble-1 xvfb
             wine --version
           } 2>&1 | tee build-output.log
 
