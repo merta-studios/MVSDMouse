@@ -33,17 +33,20 @@ jobs:
             sudo apt-get update
             apt-cache policy wine-stable wine-stable-amd64 wine-stable-i386 winehq-stable || true
             sudo apt-get install -y --install-recommends wine-stable-amd64=10.0.0.0~noble-1 wine-stable-i386=10.0.0.0~noble-1 xvfb
+            export PATH=/opt/wine-stable/bin:$PATH
             wine --version
           } 2>&1 | tee build-output.log
 
       - name: Wine initialisieren (wine --version)
         run: |
           set -euxo pipefail
+          export PATH=/opt/wine-stable/bin:$PATH
           xvfb-run -a wine --version 2>&1 | tee build-output.log
 
       - name: Kompiliere mit Ahk2Exe (direkt, win32-Prefix)
         run: |
           set -euxo pipefail
+          export PATH=/opt/wine-stable/bin:$PATH
           export WINEARCH=win32
           export WINEPREFIX="$HOME/.wine32"
           rm -rf "$WINEPREFIX"
