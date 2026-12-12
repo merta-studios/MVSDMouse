@@ -24,20 +24,18 @@ jobs:
 
       - name: Wine installieren
         run: |
-          set -eux
-          {
-            sudo dpkg --add-architecture i386
-            sudo mkdir -pm755 /etc/apt/keyrings
-            wget -qO - https://dl.winehq.org/wine-builds/winehq.key | sudo gpg --dearmor -o /etc/apt/keyrings/winehq-archive.key
-            echo "deb [arch=amd64,i386 signed-by=/etc/apt/keyrings/winehq-archive.key] https://dl.winehq.org/wine-builds/ubuntu/ noble main" | sudo tee /etc/apt/sources.list.d/winehq.list
-            sudo apt-get update
-            sudo apt-get install -y --install-recommends winehq-stable=10.0.0.0~noble-1 xvfb
-            wine --version
-          } 2>&1 | tee build-output.log
+          set -euxo pipefail
+          sudo dpkg --add-architecture i386
+          sudo mkdir -pm755 /etc/apt/keyrings
+          wget -qO - https://dl.winehq.org/wine-builds/winehq.key | sudo gpg --dearmor -o /etc/apt/keyrings/winehq-archive.key
+          echo "deb [arch=amd64,i386 signed-by=/etc/apt/keyrings/winehq-archive.key] https://dl.winehq.org/wine-builds/ubuntu/ noble main" | sudo tee /etc/apt/sources.list.d/winehq.list
+          sudo apt-get update
+          sudo apt-get install -y --install-recommends winehq-stable=10.0.0.0~noble-1 xvfb
+          wine --version 2>&1 | tee build-output.log
 
       - name: Wine initialisieren (wineboot --init)
         run: |
-          set -x
+          set -euxo pipefail
           xvfb-run -a wine --version 2>&1 | tee build-output.log
           xvfb-run -a wine --no-mono wineboot --init 2>&1 | tee -a build-output.log
 
@@ -50,7 +48,7 @@ jobs:
             /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \
             /icon "$GITHUB_WORKSPACE/Quellcode/App.ico" \
             /compress 0 /silent 2>&1 | tee -a build-output.log
-          set -eux
+          set -euxo pipefail
           test -f "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe"
           mv "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" "$GITHUB_WORKSPACE/MVSD-Maus.exe"
 
