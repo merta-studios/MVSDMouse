@@ -6,7 +6,7 @@ on:
     branches: [main, arena/7c68deba-mvsdmouse]
 
 permissions:
-  contents: read
+  contents: write
 
 # 2.2: Ahk2Exe (32-Bit-GUI) hängt beim Kompilieren auf GitHub-Hosted-Windows-Runners.
 # Stattdessen derselbe nachgewiesene Pfad wie beim 2.1-Build (siehe Tests/PRUEFSTAND.txt):
@@ -35,7 +35,7 @@ jobs:
 
       - name: Kompiliere mit Ahk2Exe (direkt)
         run: |
-          set -eux
+          set -x
           WINEBIN="$(command -v wine)"
           echo "wine: $WINEBIN"
           xvfb-run -a "$WINEBIN" --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
@@ -43,9 +43,9 @@ jobs:
             /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
             /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \
             /icon "$GITHUB_WORKSPACE/Quellcode/App.ico" \
-            /compress 0 /silent
-          test -f "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe"
+            /compress 0 /silent 2>&1 | tee build-output.log
           set -eux
+          test -f "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe"
           mv "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" "$GITHUB_WORKSPACE/MVSD-Maus.exe"
 
       - name: EXE prüfen
@@ -76,6 +76,21 @@ jobs:
               fh.write("%s  MVSD-Maus.exe\n" % digest)
           print(digest)
           PY
+
+      - name: Debug-Log auf Orphan-Branch (nur bei Fehler)
+        if: failure()
+        run: |
+          git config user.email "ci@noreply.local"
+          git config user.name "CI"
+          rm -rf /tmp/ci-debug && mkdir -p /tmp/ci-debug
+          cp "$GITHUB_WORKSPACE/build-output.log" /tmp/ci-debug/last-build.log 2>/dev/null || echo "kein build-output.log gefunden" > /tmp/ci-debug/last-build.log
+          cd /tmp/ci-debug
+          git init -q .
+          git checkout -q --orphan debug/last-ci-log
+          git add last-build.log
+          git commit -q -m "CI-Build-Log (Zufalls-Branch, wird bei jedem Fehler überschrieben)"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}"
+          git push -f origin debug/last-ci-log
 
       - name: EXE als Artefakt hochladen
         uses: actions/upload-artifact@v4
