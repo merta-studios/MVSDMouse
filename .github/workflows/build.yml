@@ -27,7 +27,9 @@ jobs:
           {
             sudo apt-get remove -y wine wine32 wine64 || true
             sudo apt-get update
-            sudo wget -NP /etc/apt/sources.list.d/ https://dl.winehq.org/wine-builds/ubuntu/dists/resolute/winehq-resolute.sources
+            sudo mkdir -pm755 /etc/apt/keyrings
+            wget -qO - https://dl.winehq.org/wine-builds/winehq.key | sudo gpg --dearmor -o /etc/apt/keyrings/winehq.gpg
+            echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/winehq.gpg] https://dl.winehq.org/wine-builds/ubuntu/ resolute main" | sudo tee /etc/apt/sources.list.d/winehq.list
             sudo apt-get update
             sudo apt-get install -y --install-recommends winehq-stable
             export PATH=/opt/wine-stable/bin:$PATH
