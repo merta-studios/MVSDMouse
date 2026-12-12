@@ -1,3 +1,19 @@
+MVSD MAUS 2.2
+=============
+
+- Neues Modul „Automatisches Emote beim Sieg“: Erkennung des grünen ROUND-WON-
+  Banners im Roblox-Fenster.
+- Beim Erkennen: W, A, S, D und Leertaste automatisch beendet; gesteuert durch
+  gesperrte Tasten für 1,5 s (auch wenn die Tasten gerade gedrückt sind).
+- Danach automatisch R gedrückt. Das Emote-Panel öffnet sich; der gewählte Slot
+  (Oben / Rechts / Links / Unten) wird sofort angeklickt und der Mauszeiger
+  unmerkbar in seine Ausgangsposition zurückgesetzt.
+- Slot ist einstellbar; das Modul ist standardmäßig AUS.
+- Ohne MVSD Modus keine Wirkung. Der neue Modul-Schalter und die Slots erscheinen
+  in der Oberfläche; Fensterhöhe wurde dafür erhöht.
+
+Zum Update: START-HIER.txt
+
 MVSD MAUS 2.1
 =============
 
