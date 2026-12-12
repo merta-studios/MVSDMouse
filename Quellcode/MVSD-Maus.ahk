@@ -1,0 +1,581 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Off
+#Include Lib\Modus.ahk
+#Include Lib\Design.ahk
+;@Ahk2Exe-SetName MVSD Maus
+;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
+;@Ahk2Exe-SetVersion 2.1.0.0
+;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
+;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
+
+; Vollständiger, lesbarer Anwendungscode. Keine Verschleierung, kein Netzwerk,
+; kein Spielspeicherzugriff, keine Roblox-Logdateien, keine Anti-Cheat-Umgehung.
+
+Persistent(true)
+SetWorkingDir(A_ScriptDir)
+SetKeyDelay(-1, -1)
+A_MaxHotkeysPerInterval := 300
+APP_TITLE := "MVSD Maus – Einstellungen"
+SHOW_MESSAGE := 0x8001
+INSTALL_DIR := EnvGet("LOCALAPPDATA") "\MVSD-Maus"
+INSTALLED_EXE := INSTALL_DIR "\MVSD-Maus.exe"
+SETTINGS := INSTALL_DIR "\Einstellungen.ini"
+STARTUP_LINK := A_Startup "\MVSD Maus.lnk"
+STARTMENU_LINK := A_Programs "\MVSD Maus.lnk"
+
+background := HasArgument("--background")
+if !A_IsCompiled && !HasArgument("--dev") {
+    MsgBox("Bitte zuerst BAUEN.bat ausführen und anschließend MVSD-Maus.exe öffnen.", "MVSD Maus", "Iconi")
+    ExitApp(2)
+}
+
+App := {
+    Module: ReadSetting("ModuleActive", "0") = "1",
+    ToggleKey: ReadSetting("ToggleKey", "F8"),
+    Mode: MvsdMode(),
+    Runtime: false,
+    Mutex: 0,
+    EDown: false,
+    Captured: false,
+    Forwarded: false,
+    HiddenNotice: false,
+    LastState: "",
+    ShuttingDown: false
+}
+if !ValidToggleKey(App.ToggleKey)
+    App.ToggleKey := "F8"
+
+; Ein deaktiviertes Modul startet auch über eine veraltete Autostart-Verknüpfung
+; nicht als Hintergrundprogramm. Im normalen Fall wird diese bereits entfernt.
+if background && !App.Module {
+    TryDelete(STARTUP_LINK)
+    ExitApp()
+}
+
+; Ein aktiviertes Modul verwendet seine feste persönliche Installation.
+if App.Module && !IsInstalledCopy() {
+    if FileExist(INSTALLED_EXE) {
+        try Run('"' INSTALLED_EXE '" ' (background ? "--background" : "--open"))
+        catch
+            MsgBox("Die installierte Kopie konnte nicht geöffnet werden. Bitte erneut starten oder die Installation entfernen.", "MVSD Maus", "Icon!")
+        ExitApp()
+    }
+    App.Module := false
+    WriteSetting("ModuleActive", "0")
+    TryDelete(STARTUP_LINK)
+    if background
+        ExitApp()
+}
+
+App.Mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\MVSDMaus_v2_OneInstance", "Ptr")
+mutexError := A_LastError
+if !App.Mutex {
+    MsgBox("MVSD Maus konnte nicht gestartet werden. Es wurden keine Eingaben verändert.", "MVSD Maus", "Icon!")
+    ExitApp(1)
+}
+if mutexError = 183 {
+    if !background {
+        DetectHiddenWindows(true)
+        Loop 30 {
+            hwnd := WinExist(APP_TITLE " ahk_class AutoHotkeyGUI")
+            if hwnd {
+                DllCall("PostMessageW", "Ptr", hwnd, "UInt", SHOW_MESSAGE, "UPtr", 0, "Ptr", 0)
+                break
+            }
+            Sleep(50)
+        }
+    }
+    DllCall("CloseHandle", "Ptr", App.Mutex)
+    ExitApp()
+}
+
+OnExit(Cleanup)
+OnMessage(SHOW_MESSAGE, ShowPanelMessage)
+CreatePanel()
+CreateTray()
+App.Toast := MvsdToast()
+if App.Module
+    StartRuntime()
+Render()
+if !background
+    ShowPanel()
+
+HasArgument(wanted) {
+    for arg in A_Args {
+        if arg = wanted
+            return true
+    }
+    return false
+}
+
+ReadSetting(key, fallback) {
+    global SETTINGS
+    try return IniRead(SETTINGS, "MVSD-Maus", key, fallback)
+    catch
+        return fallback
+}
+
+WriteSetting(key, value) {
+    global SETTINGS, INSTALL_DIR
+    DirCreate(INSTALL_DIR)
+    IniWrite(value, SETTINGS, "MVSD-Maus", key)
+}
+
+IsInstalledCopy() {
+    global INSTALLED_EXE
+    return StrLower(A_ScriptFullPath) = StrLower(INSTALLED_EXE)
+}
+
+TryDelete(path) {
+    try {
+        if FileExist(path)
+            FileDelete(path)
+        return true
+    } catch {
+        return false
+    }
+}
+
+ValidToggleKey(key) {
+    if !key || StrLen(key) > 40
+        return false
+    base := RegExReplace(key, "^[\^!+]+")
+    if !base || RegExMatch(base, "i)^(1|2|e|Numpad1|Numpad2|LButton|RButton|Ctrl|Alt|Shift|LWin|RWin)$")
+        return false
+    ; Der feste Not-Aus darf nicht überschrieben werden.
+    if StrLower(key) = "^+f12" || StrLower(key) = "+^f12"
+        return false
+    try return GetKeyVK(base) != 0
+    catch
+        return false
+}
+
+KeyLabel(key) {
+    label := ""
+    if InStr(key, "^")
+        label .= "Strg + "
+    if InStr(key, "!")
+        label .= "Alt + "
+    if InStr(key, "+")
+        label .= "Umschalt + "
+    return label RegExReplace(key, "^[\^!+]+")
+}
+
+
+UiOptions(options) {
+    global App
+    result := options
+    pos := 1
+    while RegExMatch(result, "\b([xywh])(\d+)", &m, pos) {
+        replacement := m[1] Round(Integer(m[2]) * App.UiScale)
+        result := SubStr(result, 1, m.Pos - 1) replacement SubStr(result, m.Pos + m.Len)
+        pos := m.Pos + StrLen(replacement)
+    }
+    return result
+}
+
+UiFont(options) {
+    global App
+    if RegExMatch(options, "\bs(\d+)", &m)
+        return StrReplace(options, m[0], "s" Round(Integer(m[1]) * App.UiScale / (A_ScreenDPI / 96), 2))
+    return options
+}
+
+CreateTray() {
+    global App
+    try TraySetIcon(A_IsCompiled ? A_ScriptFullPath : A_AhkPath)
+    A_TrayMenu.Delete()
+    A_TrayMenu.Add("Einstellungen öffnen", (*) => ShowPanel())
+    A_TrayMenu.Default := "Einstellungen öffnen"
+    A_TrayMenu.ClickCount := 2
+    A_TrayMenu.Add("Modul deaktivieren und beenden", (*) => DisableModule())
+    A_TrayMenu.Add()
+    A_TrayMenu.Add("Deinstallieren …", Uninstall)
+}
+
+ShowPanel(*) {
+    global App
+    ; Öffnen der Einstellungen ist ebenfalls ein Fensterwechsel.
+    if App.Mode.On
+        StopMode("Einstellungen geöffnet")
+    App.Window.Show("w" Round(680 * App.UiScale) " h" Round(714 * App.UiScale))
+    WinRestore("ahk_id " App.Window.Hwnd)
+    WinActivate("ahk_id " App.Window.Hwnd)
+    Render()
+}
+
+ShowPanelMessage(wParam, lParam, msg, hwnd) {
+    ShowPanel()
+    return 0
+}
+
+ClosePanel(*) {
+    global App
+    if !App.Module
+        ExitApp()
+    App.Window.Hide()
+
+}
+
+PanelSize(guiObj, minMax, width, height) {
+    if minMax = -1
+        ClosePanel()
+}
+
+Render() {
+    RenderPanel()
+    UpdateTrayState()
+}
+
+UpdateTrayState() {
+    global App
+    state := !App.Module ? "Modul AUS" : !App.Mode.On ? "Modus AUS" : App.Mode.Knife ? "Messer: Linksklick → E" : "Modus EIN · wartet auf 1"
+    if state != App.LastState {
+        A_IconTip := "MVSD Maus · " state
+        App.LastState := state
+    }
+}
+
+ModuleButtonClick(*) {
+    global App
+    if App.Module
+        DisableModule()
+    else
+        ActivateModule()
+}
+
+CreateLinks() {
+    global INSTALLED_EXE, INSTALL_DIR, STARTUP_LINK, STARTMENU_LINK
+    FileCreateShortcut(INSTALLED_EXE, STARTUP_LINK, INSTALL_DIR, "--background",
+        "MVSD Maus – Hintergrundmodul", INSTALLED_EXE)
+    FileCreateShortcut(INSTALLED_EXE, STARTMENU_LINK, INSTALL_DIR, "--open",
+        "MVSD Maus – Einstellungen", INSTALLED_EXE)
+}
+
+ActivateModule() {
+    global App, INSTALL_DIR, INSTALLED_EXE, STARTUP_LINK
+    if !A_IsCompiled {
+        MsgBox("Bitte BAUEN.bat verwenden. Installation und Autostart sind nur in der gebauten EXE verfügbar.", "MVSD Maus", "Iconi")
+        return
+    }
+    try {
+        DirCreate(INSTALL_DIR)
+        WriteSetting("ModuleActive", "0")
+        WriteSetting("ToggleKey", App.ToggleKey)
+        if !IsInstalledCopy()
+            FileCopy(A_ScriptFullPath, INSTALLED_EXE, true)
+        CreateLinks()
+        WriteSetting("ModuleActive", "1")
+        if IsInstalledCopy() {
+            App.Module := true
+            StartRuntime()
+            Render()
+            return
+        }
+        ; Übergabe an die feste installierte Kopie, ohne eine zweite Dauerinstanz.
+        App.Window.Hide()
+        DllCall("CloseHandle", "Ptr", App.Mutex)
+        App.Mutex := 0
+        try Run('"' INSTALLED_EXE '" --open')
+        catch {
+            WriteSetting("ModuleActive", "0")
+            TryDelete(STARTUP_LINK)
+            MsgBox("Die installierte EXE konnte nicht gestartet werden. Der Autostart wurde wieder ausgeschaltet. Bitte keine Schutzfunktionen deaktivieren.", "MVSD Maus", "Icon!")
+        }
+        ExitApp()
+    } catch as err {
+        App.Module := false
+        StopRuntime()
+        TryDelete(STARTUP_LINK)
+        try WriteSetting("ModuleActive", "0")
+        MsgBox("Das Modul konnte nicht aktiviert werden. Es bleibt ausgeschaltet.`n`n" err.Message, "MVSD Maus", "Icon!")
+        Render()
+    }
+}
+
+DisableModule(*) {
+    global App, STARTUP_LINK
+    App.Module := false
+    StopRuntime()
+    saved := true
+    try WriteSetting("ModuleActive", "0")
+    catch
+        saved := false
+    removed := TryDelete(STARTUP_LINK)
+    if !saved || !removed {
+        MsgBox("Das Modul ist jetzt angehalten. Einstellungen oder Autostart konnten aber nicht vollständig geändert werden.`n`nBitte Win+R → shell:startup öffnen und die Verknüpfung 'MVSD Maus' entfernen. Danach gegebenenfalls erneut öffnen und deinstallieren.", "MVSD Maus", "Icon!")
+    }
+    ExitApp()
+}
+
+SaveToggleKey(*) {
+    global App
+    key := App.KeyInput.Value
+    if !ValidToggleKey(key) {
+        MsgBox("Bitte eine andere Taste wählen, zum Beispiel F8 oder F9.`n1, 2 und E sind für die Spielsteuerung reserviert; Strg+Umschalt+F12 ist der Not-Aus.", "MVSD Maus", "Iconi")
+        App.KeyInput.Value := App.ToggleKey
+        return
+    }
+    oldKey := App.ToggleKey
+    StopMode("Taste geändert", false)
+    try {
+        if App.Runtime {
+            HotIf(ToggleContext)
+            Hotkey("$" oldKey, "Off")
+            Hotkey("$" key, ToggleMode, "On")
+            HotIf()
+        }
+        WriteSetting("ToggleKey", key)
+        App.ToggleKey := key
+        Render()
+        App.Feedback.SetFont("c147F68")
+        App.Feedback.Text := "Gespeichert: " KeyLabel(key) " schaltet deinen Modus EIN / AUS."
+    } catch {
+        HotIf()
+        if App.Runtime {
+            try {
+                HotIf(ToggleContext)
+                Hotkey("$" key, "Off")
+                Hotkey("$" oldKey, ToggleMode, "On")
+            }
+            HotIf()
+        }
+        App.KeyInput.Value := oldKey
+        MsgBox("Die Taste konnte nicht übernommen werden. Die bisherige Taste bleibt eingestellt.", "MVSD Maus", "Icon!")
+    }
+}
+
+StartRuntime() {
+    global App
+    if App.Runtime
+        return
+    InstallKeybdHook()
+    HotIf(ToggleContext)
+    Hotkey("$" App.ToggleKey, ToggleMode, "On")
+    HotIf(SlotContext)
+    Hotkey("~*1", (*) => SelectSlot(1), "On")
+    Hotkey("~*2", (*) => SelectSlot(2), "On")
+    Hotkey("~*Numpad1", (*) => SelectSlot(1), "On")
+    Hotkey("~*Numpad2", (*) => SelectSlot(2), "On")
+    HotIf(ReplaceContext)
+    Hotkey("$*LButton", MousePress, "On")
+    HotIf(CaptureContext)
+    Hotkey("$*LButton Up", MouseRelease, "On")
+    HotIf()
+    Hotkey("$^+F12", (*) => ExitApp(), "On")
+    App.Runtime := true
+    SetTimer(WatchFocus, 100)
+}
+
+StopRuntime() {
+    global App
+    SetTimer(WatchFocus, 0)
+    App.Mode.Reset()
+    ReleaseE()
+    if App.Forwarded
+        SendEvent("{Blind}{LButton up}")
+    App.Captured := false
+    App.Forwarded := false
+    if !App.Runtime
+        return
+    try {
+        HotIf(ToggleContext)
+        Hotkey("$" App.ToggleKey, "Off")
+        HotIf(SlotContext)
+        for key in ["~*1", "~*2", "~*Numpad1", "~*Numpad2"]
+            Hotkey(key, "Off")
+        HotIf(ReplaceContext)
+        Hotkey("$*LButton", "Off")
+        HotIf(CaptureContext)
+        Hotkey("$*LButton Up", "Off")
+        HotIf()
+        Hotkey("$^+F12", "Off")
+    } finally {
+        HotIf()
+        App.Runtime := false
+    }
+}
+
+ToggleContext(*) {
+    global App
+    return App.Module && (App.Mode.On || MvsdWindows.IsRoblox(MvsdWindows.Foreground()))
+}
+
+SlotContext(*) {
+    global App
+    return App.Module && App.Mode.On && App.Mode.Window = MvsdWindows.Foreground()
+        && MvsdWindows.UnmodifiedClick()
+}
+
+ReplaceContext(*) {
+    global App
+    return App.Module && App.Mode.Remaps(MvsdWindows.Foreground())
+        && MvsdWindows.UnmodifiedClick() && MvsdWindows.PointerInside(App.Mode.Window)
+}
+
+CaptureContext(*) {
+    global App
+    return App.Captured
+}
+
+ToggleMode(*) {
+    global App
+    releaseKey := RegExReplace(App.ToggleKey, "^[\^!+]+")
+    Critical("On")
+    try {
+        if !App.Module
+            return
+        if App.Mode.On {
+            StopMode("Überwachung beendet")
+            return
+        }
+        hwnd := MvsdWindows.Foreground()
+        if !MvsdWindows.IsRoblox(hwnd)
+            return
+        App.Mode.Enable(hwnd)
+        App.Toast.Show(true, hwnd)
+        UpdateTrayState()
+    } finally {
+        Critical("Off")
+        ; Einmal umschalten pro Tastendruck, nicht bei Tastatur-Autorepeat.
+        KeyWait(releaseKey)
+    }
+}
+
+StopMode(reason := "Überwachung beendet", showToast := true) {
+    global App
+    wasOn := App.Mode.On
+    App.Mode.Reset()
+    ReleaseE()
+    if wasOn && showToast
+        App.Toast.Show(false)
+    UpdateTrayState()
+}
+
+SelectSlot(number) {
+    global App
+    Critical("On")
+    try {
+        if !SlotContext()
+            return
+        if !App.Mode.Slot(number, MvsdWindows.Foreground())
+            return
+        if !App.Mode.Knife
+            ReleaseE()
+        ; Bewusst keine Meldung beim Itemwechsel.
+        UpdateTrayState()
+    } finally {
+        Critical("Off")
+    }
+}
+
+WatchFocus() {
+    global App
+    if !App.Module || !App.Mode.On
+        return
+    if MvsdWindows.Foreground() != App.Mode.Window
+        StopMode("Fenster gewechselt")
+}
+
+MousePress(*) {
+    global App
+    Critical("On")
+    App.Captured := true
+    App.Forwarded := false
+    try {
+        ; Fokus nochmals unmittelbar vor dem Senden prüfen, nicht nur im Timer.
+        if !ReplaceContext() {
+            WatchFocus()
+            App.Forwarded := true
+            SendEvent("{Blind}{LButton down}")
+            return
+        }
+        if GetKeyState("e", "P")
+            return
+        ReleaseE()
+        App.EDown := true
+        SendEvent("{Blind}{vk45 down}")
+        SetTimer(ReleaseE, -35)
+    } catch {
+        StopMode("Eingabefehler")
+        if !App.Forwarded {
+            App.Forwarded := true
+            SendEvent("{Blind}{LButton down}")
+        }
+    } finally {
+        Critical("Off")
+    }
+}
+
+MouseRelease(*) {
+    global App
+    Critical("On")
+    if App.Forwarded
+        SendEvent("{Blind}{LButton up}")
+    App.Captured := false
+    App.Forwarded := false
+    Critical("Off")
+}
+
+ReleaseE(*) {
+    global App
+    SetTimer(ReleaseE, 0)
+    if App.EDown {
+        App.EDown := false
+        if !GetKeyState("e", "P")
+            SendEvent("{Blind}{vk45 up}")
+    }
+}
+
+Uninstall(*) {
+    global App, INSTALL_DIR, INSTALLED_EXE, SETTINGS, STARTUP_LINK, STARTMENU_LINK
+    StopMode("Deinstallation geöffnet")
+    answer := MsgBox("MVSD Maus deinstallieren?`n`nEntfernt die installierte EXE, ihre Einstellungen sowie Autostart- und Startmenüverknüpfung. Das Programm wird beendet.`n`nRoblox und deine anderen Dateien werden nicht verändert. Die heruntergeladene ZIP und dein Build-Ordner bleiben erhalten.", "MVSD Maus deinstallieren", "YesNo Icon? Default2")
+    if answer != "Yes"
+        return
+    App.Module := false
+    StopRuntime()
+    try {
+        WriteSetting("ModuleActive", "0")
+        if !TryDelete(STARTUP_LINK) || !TryDelete(STARTMENU_LINK)
+            throw Error("Eine Verknüpfung konnte nicht entfernt werden.")
+        helper := A_Temp "\MVSD-Maus-entfernen-" DllCall("GetCurrentProcessId", "UInt") ".cmd"
+        ; Löscht ausschließlich die zwei eigenen Dateien, niemals rekursiv fremde
+        ; Inhalte. Die laufende EXE kann erst nach dem Prozessende entfernt werden.
+        exe := StrReplace(INSTALLED_EXE, "%", "%%")
+        ini := StrReplace(SETTINGS, "%", "%%")
+        dir := StrReplace(INSTALL_DIR, "%", "%%")
+        body := "@echo off`r`nchcp 65001 >nul`r`nsetlocal DisableDelayedExpansion`r`n"
+            . 'set "APP=' exe '"' "`r`n"
+            . "for /l %%i in (1,1,20) do (`r`n"
+            . '  del /f /q "%APP%" >nul 2>&1' "`r`n"
+            . '  if not exist "%APP%" goto cleaned' "`r`n"
+            . "  timeout /t 1 /nobreak >nul 2>&1`r`n)`r`n:cleaned`r`n"
+            . 'del /f /q "' ini '" >nul 2>&1' "`r`n"
+            . 'rd "' dir '" >nul 2>&1' "`r`n"
+            . 'endlocal & del "%~f0" >nul 2>&1' "`r`n"
+        if FileExist(helper)
+            FileDelete(helper)
+        FileAppend(body, helper, "UTF-8-RAW")
+        Run(A_ComSpec ' /D /C ""' helper '""', , "Hide")
+        ExitApp()
+    } catch as err {
+        MsgBox("Das Modul ist angehalten, die Deinstallation konnte aber nicht vollständig gestartet werden.`n`n" err.Message "`n`nDie Anleitung in der ZIP beschreibt das manuelle Entfernen.", "MVSD Maus", "Icon!")
+        Render()
+    }
+}
+
+Cleanup(reason, code) {
+    global App
+    App.ShuttingDown := true
+    try {
+        SetTimer(WatchFocus, 0)
+        ReleaseE()
+        if App.Forwarded
+            SendEvent("{Blind}{LButton up}")
+    }
+    if App.Mutex {
+        DllCall("CloseHandle", "Ptr", App.Mutex)
+        App.Mutex := 0
+    }
+}

@@ -1,0 +1,41 @@
+UNVERÄNDERTE OFFIZIELLE BUILD-WERKZEUGE
+Stand: 29.10.2026
+
+1. AutoHotkey64.exe – AutoHotkey v2.0.31 (64 Bit)
+Original-Release:
+https://github.com/AutoHotkey/AutoHotkey/releases/tag/v2.0.31
+Original-Download:
+https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.31/AutoHotkey_2.0.31.zip
+SHA-256 des Original-ZIP (gegen GitHub-Release-Digest geprüft):
+ca1a595aca4528755d8d4cd7fed23d497a37bd9a0b6892072612d68dee1bd00a
+SHA-256 der mitgelieferten, unveränderten AutoHotkey64.exe:
+5073ee85da091653c7c6ce32cacda3a0b4bfb51649823c10015ba0bd71acb73c
+
+2. Ahk2Exe.exe – Ahk2Exe1.1.37.02a2 (offizieller 32-Bit-Compiler)
+Der Compiler läuft unter Windows 11 und baut mit der obigen 64-Bit-Basis
+unsere eigenständige 64-Bit-Anwendung. Es werden keine Packer verwendet.
+Original-Release:
+https://github.com/AutoHotkey/Ahk2Exe/releases/tag/Ahk2Exe1.1.37.02a2
+Original-Download:
+https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe1.1.37.02a2/Ahk2Exe1.1.37.02a2.zip
+SHA-256 des Original-ZIP (gegen GitHub-Release-Digest geprüft):
+c29b8c3a5124850d79fc9e66e2ca79677c377d7f31631ad3022ba159c5d9e3be
+SHA-256 der mitgelieferten, unveränderten Ahk2Exe.exe:
+e54a599b19baa5c1688849bbae7a9cf049eefccd4f704c67941b40da13a625b2
+
+Lizenzen und Quellcode
+---------------------
+Die Original-Lizenztexte sowie Quellcodearchive der folgenden Tags liegen
+unter ..\Lizenzen:
+- AutoHotkey v2.0.31 (Basis der gebauten Anwendung)
+- Ahk2Exe Ahk2Exe1.1.37.02a2 (Compiler)
+- AutoHotkey v1.1.37.02 (Laufzeitbasis des Compilers)
+
+Archivquellen:
+https://codeload.github.com/AutoHotkey/AutoHotkey/zip/refs/tags/v2.0.31
+https://codeload.github.com/AutoHotkey/Ahk2Exe/zip/refs/tags/Ahk2Exe1.1.37.02a2
+https://codeload.github.com/AutoHotkey/AutoHotkey/zip/refs/tags/v1.1.37.02
+
+Die neuen Anwendungsskripte, BAT-Datei und Dokumentation sind separat unter
+MIT-Lizenz verfügbar. Es besteht keine Verbindung zu den Herstellern.
+BAUEN.bat verwendet nur lokale Dateien und lädt keine zusätzlichen Dateien.

@@ -1,0 +1,15 @@
+MVSD MAUS 2.1
+=============
+
+- Belegung korrigiert: 1 = Messer, 2 = Gun.
+- Modus wartet nach jedem Einschalten auf eine neue 1.
+- Overlay auf eine kompakte, abgerundete Zeile reduziert.
+- Overlay zeigt nur „MVSD Modus aktiviert“ bzw. „MVSD Modus deaktiviert“.
+- Keine Overlay-Meldungen beim Itemwechsel.
+- Auch das Speichern der Taste erzeugt kein zusätzliches Overlay mehr.
+- Überarbeitete Oberfläche: Statuskarte, drei Steuerungskarten, Tastenfeld,
+  eigene Buttons, ruhigere Farben und klare Trennung zwischen Modul und Modus.
+- Hintergrundbetrieb, Fokusabschaltung, Autostart, Deinstallation, einstellbarer
+  Hotkey und Not-Aus bleiben erhalten.
+
+Update-Anleitung: START-HIER.txt

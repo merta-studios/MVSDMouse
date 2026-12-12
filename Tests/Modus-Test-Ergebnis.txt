@@ -1,0 +1,32 @@
+﻿MVSD Maus 2.1 – Zustandsprüfung (offline)
+
+PASS  Neustart ist vollständig ausgeschaltet
+PASS  Ohne Modus kein Remapping
+PASS  1 vor dem Einschalten wird nicht vorgemerkt
+PASS  Ungültiges Fenster aktiviert nicht
+PASS  Einschalten bindet ein Fenster
+PASS  Einschalten allein verändert keine Mausklicks
+PASS  1 in anderem Fenster darf nicht scharfstellen
+PASS  Fremde Slot-Taste bleibt wirkungslos
+PASS  Frische 1 im gebundenen Fenster akzeptiert
+PASS  Messer schaltet Remapping frei
+PASS  Anderes Fenster bekommt niemals E
+PASS  Erneute 1 lässt Messerstatus aktiv
+PASS  Unbekannter Slot ändert den Zustand nicht
+PASS  2 schaltet nur Remapping aus, Überwachung bleibt an
+PASS  Gun verwendet normale Linksklicks
+PASS  Nach Gun aktiviert 1 das Messer wieder
+PASS  Gleiches Fenster hält den Modus aktiv
+PASS  Fensterwechsel wird erkannt
+PASS  Fensterwechsel löscht Modus und Messerstatus
+PASS  Zurückwechseln aktiviert nicht automatisch
+PASS  1 nach Fokusverlust reicht ohne neuen Modus nicht
+PASS  Erneutes Einschalten benötigt wieder eine neue 1
+PASS  Manuelles Ausschalten setzt alles zurück
+PASS  Auch Fokusverlust ohne neues Fenster deaktiviert
+PASS  Neue Aktivierung kann neues Roblox-Fenster binden
+PASS  Neues Fenster wird erst nach neuer 1 scharf
+PASS  Kein Fenster gilt nicht als Roblox
+PASS  Kein Fenster darf keinen Klick abfangen
+
+28 bestanden, 0 fehlgeschlagen.

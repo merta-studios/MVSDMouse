@@ -1,0 +1,43 @@
+MVSD MAUS 2.1 – PRÜFSTAND
+========================
+29.10.2026
+
+Umgebung: Wine 10, 64-Bit-Präfix mit 32-Bit-Unterstützung, AutoHotkey 2.0.31.
+Die mitgelieferte BAT wurde mit den beigefügten offiziellen Werkzeugen
+verwendet, um eine eigenständige 64-Bit-EXE zu bauen.
+
+Erneut geprüft, mit der tatsächlich kompilierten Version 2.1:
+- 28 Zustandsprüfungen: Modus-Test-Ergebnis.txt
+- 39 Eingabe-, Hinweis-, Oberflächen- und Lebenszyklusprüfungen:
+  Integration-Test-Ergebnis.txt
+
+Schwerpunkte dieses Updates:
+- Messer ist jetzt 1, Gun ist 2 (auch die Ziffernblock-Zuordnung).
+- Nach Einschalten ist eine neue 1 nötig; vorher gedrückte 1 zählt nicht.
+- 2 schaltet nur die Mausumlegung aus, nicht die Überwachung.
+- F8/Fensterwechsel beendet weiterhin die gesamte Überwachung.
+- Exakte Hinweis-Texte: „MVSD Modus aktiviert“ / „MVSD Modus deaktiviert“.
+- Kein zusätzlicher Beschreibungstext im Hinweis.
+- Keine neuen oder erneuerten Hinweise bei Itemwechseln.
+- Die Hinweise sind halbtransparent (Alpha 232) und stehlen keinen Fokus.
+- Ein Klick erzeugt genau einen E-down/E-up-Puls, kein Dauerfeuer.
+- Neue, eigens gezeichnete Buttons funktionieren auch nach Fokuswechseln.
+- Taste speichern bestätigt nur direkt in der Oberfläche, nicht als Hinweis.
+- Hotkey-Wechsel auf F9, Speicherung und Verhalten nach Neustart.
+- Hintergrundbetrieb, erneutes Öffnen derselben Instanz, Modul AUS.
+- Reaktivierung und Deinstallation über die neuen Buttons.
+
+Die Vorschau ist ein tatsächlicher Screenshot des Einstellungsfensters aus
+dieser Testumgebung, kein grafischer Entwurf einer nicht implementierten UI.
+
+Nicht geprüft / keine Zusage:
+- Live-Verhalten in Roblox/MVSD oder ein echter Windows-11-Neustart.
+- Zulässigkeit, Erkennung oder Sanktionen durch Betreiber/Anti-Cheat.
+- Jede Mehrmonitor-, DPI-, Tastatur- oder Vollbildkonfiguration.
+
+Die bisherige Installation muss für ein Update über ihren Modul-Schalter
+vollständig deaktiviert werden. Der Installationspfad und das Format der
+Einstellungsdatei sind unverändert, damit die Hotkey-Auswahl erhalten bleibt.
+
+Reproduzierbare Zustandsprüfung:
+  Werkzeuge\AutoHotkey64.exe /ErrorStdOut Tests\Modus-Test.ahk

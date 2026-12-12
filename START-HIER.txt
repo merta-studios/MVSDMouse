@@ -1,0 +1,65 @@
+MVSD MAUS 2.1 – UPDATE
+=====================
+
+NEU
+---
+1 = Messer: Linksklick wird zu E.
+2 = Gun: Linksklick ist wieder normal.
+
+Oben rechts gibt es ausschließlich diese zwei kurzen Hinweise:
+  MVSD Modus aktiviert
+  MVSD Modus deaktiviert
+
+Ohne Beschreibung. Keine Meldung beim Itemwechsel.
+Neue Oberfläche mit übersichtlichen Karten, Tastenfeldern und eigenen Buttons.
+
+SO AKTUALISIERST DU VON VERSION 2.0
+----------------------------------
+1. Das BISHERIGE Programm öffnen.
+2. Dort „Modul deaktivieren und beenden“ wählen.
+   Nur das Fenster schließen oder den Not-Aus drücken reicht für das Update
+   NICHT: Sonst kann die neue EXE wieder die alte installierte Kopie öffnen.
+3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
+4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
+5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
+6. Im Fenster muss v2.1 stehen.
+
+Nicht deinstallieren, wenn du deine gespeicherte Umschalttaste behalten willst.
+Die Aktivierung ersetzt die ausgeschaltete alte Installation und behält die
+Einstellungen. Keine Administratorrechte nötig.
+
+NEUINSTALLATION
+---------------
+ZIP vollständig entpacken -> BAUEN.bat -> MVSD-Maus.exe -> Modul aktivieren.
+Compiler und Laufzeit liegen bei; kein Internet-Download beim Bauen nötig.
+
+BEDIENUNG
+---------
+F8: Überwachung EIN; wartet zunächst auf eine NEUE 1.
+1:  Messer wählen -> Linksklick wird durch einen kurzen E-Druck ersetzt.
+2:  Gun wählen -> normale Maus; die Überwachung bleibt EIN.
+F8: Überwachung AUS. Nach erneutem Einschalten ist eine neue 1 nötig.
+
+Fensterwechsel -> Modus automatisch AUS. Zurückwechseln aktiviert nichts.
+F8 ist nur die Standardeinstellung und bleibt im Programm frei änderbar.
+
+Fenster schließen bei aktivem Modul -> läuft im Hintergrund weiter.
+Modul deaktivieren -> Prozess endet, Autostart wird entfernt.
+Deinstallieren -> entfernt die installierte Kopie, Einstellungen und Links.
+ZIP und Build-Dateien bleiben bei der Deinstallation erhalten.
+Not-Aus: Strg + Umschalt + F12 beendet nur den aktuellen Prozess.
+
+WICHTIG
+-------
+Das Tool verfolgt nur 1/2, nicht den tatsächlichen Waffenstatus.
+Vor Chat und Menüs pausieren. Nach Respawn/Ausrüstungsänderungen bewusst
+neu synchronisieren. Die konkrete Roblox-Experience wird nicht erkannt.
+Keine Anti-Cheat-, Erkennungsfreiheits- oder Bann-Garantie.
+Die Änderungen wurden in einem lokalen Testfenster unter Wine geprüft,
+nicht in einer echten Roblox-Sitzung. Bei Warnungen Schutz nicht abschalten.
+
+Ausführliche Offline-Anleitung: LIES-MICH.html
+Vorschau der neuen Oberfläche: Vorschau.png
+Quellcode: Quellcode\
+Testberichte: Tests\
+Werkzeuge und ihre Herkunft: Werkzeuge\HERKUNFT.txt

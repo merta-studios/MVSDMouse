@@ -1,0 +1,44 @@
+﻿MVSD Maus 2.1 – Integrationsprüfung
+Wine 10, AutoHotkey 2.0.31, lokale kompilierte EXE und simuliertes Testfenster. Kein Live-Roblox.
+
+PASS  Neue Buttons behalten eigenes Design
+PASS  Modul an, Modus aus: normale Maus
+PASS  1 vor Modusstart wird nicht vorgemerkt
+PASS  Aktiv-Hinweis enthält nur den gewünschten Text
+PASS  Hinweis ist transparent und stiehlt keinen Fokus
+PASS  F8 allein wartet auf neue 1
+PASS  2 ist Gun und aktiviert kein Remapping
+PASS  1 ist Messer: genau ein E-Puls
+PASS  Kein Hinweis bei Wechsel auf Messer
+PASS  Gedrückthalten erzeugt kein Dauerfeuer
+PASS  2 stellt normale Mausklicks wieder her
+PASS  Kein Hinweis bei Wechsel auf Gun
+PASS  Erneute 1 aktiviert Messer wieder
+PASS  Auch erneuter Itemwechsel bleibt ohne Hinweis
+PASS  Deaktiv-Hinweis enthält nur den gewünschten Text
+PASS  F8 aus beendet das Remapping
+PASS  Nach erneutem Einschalten ist neue 1 nötig
+PASS  Frische 1 stellt wieder scharf
+PASS  Fensterwechsel zeigt nur MVSD Modus deaktiviert
+PASS  Zurückwechseln aktiviert nichts automatisch
+PASS  1 allein nach Fokusverlust genügt nicht
+PASS  F8 plus 1 nach Fokuswechsel funktioniert
+PASS  Speicherbestätigung steht nur in der Oberfläche
+PASS  Eigene Buttons bleiben nach Fokuswechsel und Speichern erhalten
+PASS  Alte Umschalttaste F8 ist nach Änderung inaktiv
+PASS  Neue Umschalttaste F9 plus 1 funktioniert
+PASS  2 bleibt Gun mit neuer Umschalttaste
+PASS  Neue Umschalttaste schaltet den Modus aus
+PASS  Gehaltener Hotkey schaltet nur einmal
+PASS  Hintergrundbetrieb bleibt unverändert funktionsfähig
+PASS  Erneutes Öffnen nutzt dieselbe Instanz
+PASS  Autostart und Startmenü bleiben korrekt
+PASS  Modul deaktivieren beendet den Prozess
+PASS  Modul deaktivieren entfernt Autostart
+PASS  Ausgeschaltetes Modul startet nicht im Hintergrund
+PASS  Gespeicherte Taste bleibt nach Neustart erhalten
+PASS  Reaktivieren bleibt möglich
+PASS  Neuer Deinstallationsbutton beendet und entfernt die Installation
+PASS  Deinstallation entfernt beide Verknüpfungen
+
+39 bestanden, 0 fehlgeschlagen.
