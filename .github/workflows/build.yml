@@ -80,15 +80,14 @@ jobs:
       - name: Debug-Log auf Orphan-Branch (nur bei Fehler)
         if: failure()
         run: |
-          git config user.email "ci@noreply.local"
-          git config user.name "CI"
+          set -eux
           rm -rf /tmp/ci-debug && mkdir -p /tmp/ci-debug
           cp "$GITHUB_WORKSPACE/build-output.log" /tmp/ci-debug/last-build.log 2>/dev/null || echo "kein build-output.log gefunden" > /tmp/ci-debug/last-build.log
           cd /tmp/ci-debug
           git init -q .
           git checkout -q --orphan debug/last-ci-log
           git add last-build.log
-          git commit -q -m "CI-Build-Log (Zufalls-Branch, wird bei jedem Fehler überschrieben)"
+          git -c user.name="CI" -c user.email="ci@noreply.local" commit -q -m "CI-Build-Log (wird bei jedem Fehler ueberschrieben)"
           git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}"
           git push -f origin debug/last-ci-log
 
