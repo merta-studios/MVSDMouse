@@ -33,10 +33,11 @@ jobs:
             wine --version
           } 2>&1 | tee build-output.log
 
-      - name: Wine initialisieren (wine --version)
+      - name: Wine initialisieren (wineboot --init)
         run: |
           set -euxo pipefail
           xvfb-run -a wine --version 2>&1 | tee build-output.log
+          xvfb-run -a wineboot --init 2>&1 | tee -a build-output.log
 
       - name: Wine-Layout prüfen (Debug)
         run: |
@@ -53,9 +54,6 @@ jobs:
       - name: Kompiliere mit Ahk2Exe (win32-Prefix)
         run: |
           set -euxo pipefail
-          export WINEARCH=win32
-          export WINEPREFIX="$HOME/.wine32"
-          rm -rf "$WINEPREFIX"
           xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
             /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
             /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
