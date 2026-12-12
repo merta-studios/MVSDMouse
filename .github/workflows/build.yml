@@ -38,9 +38,12 @@ jobs:
           set -euxo pipefail
           xvfb-run -a wine --version 2>&1 | tee build-output.log
 
-      - name: Kompiliere mit Ahk2Exe (direkt)
+      - name: Kompiliere mit Ahk2Exe (direkt, win32-Prefix)
         run: |
           set -euxo pipefail
+          export WINEARCH=win32
+          export WINEPREFIX="$HOME/.wine32"
+          rm -rf "$WINEPREFIX"
           xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
             /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
             /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
