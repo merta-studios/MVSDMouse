@@ -39,7 +39,8 @@ jobs:
           xvfb-run -a wine "BAUEN.bat /ohne-pause"
 
       - name: EXE prüfen
-        run: python3 - <<'PY'
+        run: |
+          python3 - <<'PY'
           import sys
           data = open("MVSD-Maus.exe","rb").read()
           if len(data) < 1_000_000:
@@ -57,7 +58,8 @@ jobs:
           PY
 
       - name: SHA256-Prüfsumme
-        run: python3 - <<'PY'
+        run: |
+          python3 - <<'PY'
           import hashlib
           digest = hashlib.sha256(open("MVSD-Maus.exe","rb").read()).hexdigest()
           with open("SHA256SUMS.exe.txt","w") as fh:
