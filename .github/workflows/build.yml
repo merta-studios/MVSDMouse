@@ -8,24 +8,31 @@ on:
 permissions:
   contents: read
 
+# Hinweis 2.2: Ahk2Exe 1.1.37.02a2 (32-Bit-GUI-Compiler, siehe Werkzeuge\HERKUNFT.txt)
+# hängt beim Kompilieren unter GitHub-Actions-Headless-Runners (beide Wege: vendoren
+# und benmusson/ahk2exe-action). Auf einem echten Windows-Rechner funktioniert der
+# Build zuverlässig (der 2.1-Build wurde so über Wine 10 gebaut). Siehe AENDERUNGEN.txt.
+
 jobs:
   build:
     name: EXE bauen (Windows)
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
 
     steps:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: Kompiliere MVSD-Maus.exe
-        uses: benmusson/ahk2exe-action@v1
-        with:
-          in: .\Quellcode\MVSD-Maus.ahk
-          out: .\MVSD-Maus.exe
-          icon: .\Quellcode\App.ico
-          target: x64
-          compression: none
+      - name: Kompiliere MVSD-Maus.exe via BAUEN.bat
+        shell: cmd
+        timeout-minutes: 6
+        run: |
+          call BAUEN.bat /ohne-pause > build-output.log 2>&1
+          set "RC=%ERRORLEVEL%"
+          type build-output.log
+          if not "%RC%"=="0" exit /b 1
+          if not exist "MVSD-Maus.exe" exit /b 1
+          echo OK: MVSD-Maus.exe erstellt
 
       - name: EXE prüfen
         shell: pwsh
@@ -55,6 +62,14 @@ jobs:
         run: |
           $hash = (Get-FileHash "MVSD-Maus.exe" -Algorithm SHA256).Hash
           "$hash  MVSD-Maus.exe" | Set-Content "SHA256SUMS.exe.txt" -Encoding ascii
+
+      - name: Diagnose-Artefakt (nur bei Fehler)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build-output.log
+          if-no-files-found: warn
 
       - name: EXE als Artefakt hochladen
         if: success()
