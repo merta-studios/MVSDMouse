@@ -45,12 +45,22 @@ jobs:
 
       - name: Wine-Layout prüfen (Debug)
         run: |
-          set -eux
-          ls -la /opt/wine-stable/bin || true
-          ls -la /opt/wine-stable/lib || true
-          which wine wine64 wineserver winecfg || true
-          export PATH=/opt/wine-stable/bin:$PATH
-          which wine64 wineserver wine || true
+          set -euxo pipefail
+          {
+            echo "=== /opt/wine-stable/bin ==="
+            ls -la /opt/wine-stable/bin || true
+            echo "=== find wineserver ==="
+            find /opt/wine-stable -iname "wineserver*" 2>&1 || true
+            echo "=== find wine wrapper ==="
+            file /opt/wine-stable/bin/wine /opt/wine-stable/bin/wine64 2>&1 || true
+            echo "=== PATH/which ==="
+            export PATH=/opt/wine-stable/bin:$PATH
+            which wine wine64 wineserver winecfg || true
+            echo "=== wine64 --version ==="
+            wine64 --version || true
+            echo "=== wineserver --version ==="
+            wineserver --version || true
+          } 2>&1 | tee -a build-output.log
 
       - name: Kompiliere mit Ahk2Exe (wine64)
         run: |
