@@ -33,10 +33,20 @@ jobs:
           sudo apt-get install -y --install-recommends winehq-stable xvfb
           wine --version
 
-      - name: Kompiliere mit BAUEN.bat
+      - name: Kompiliere mit Ahk2Exe (direkt)
         run: |
           set -eux
-          xvfb-run -a wine "BAUEN.bat /ohne-pause"
+          WINEBIN="$(command -v wine)"
+          echo "wine: $WINEBIN"
+          xvfb-run -a "$WINEBIN" --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
+            /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
+            /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
+            /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \
+            /icon "$GITHUB_WORKSPACE/Quellcode/App.ico" \
+            /compress 0 /silent
+          test -f "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe"
+          set -eux
+          mv "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" "$GITHUB_WORKSPACE/MVSD-Maus.exe"
 
       - name: EXE prüfen
         run: |
