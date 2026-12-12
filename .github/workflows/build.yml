@@ -1,0 +1,63 @@
+name: EXE bauen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: EXE bauen (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Repo auschecken
+        uses: actions/checkout@v4
+
+      - name: EXE bauen (BAUEN.bat)
+        shell: cmd
+        run: |
+          call BAUEN.bat /ohne-pause
+          if errorlevel 1 exit /b 1
+
+      - name: EXE prüfen
+        shell: pwsh
+        run: |
+          $exe = "MVSD-Maus.exe"
+          if (-not (Test-Path $exe)) { throw "MVSD-Maus.exe fehlt" }
+          $size = (Get-Item $exe).Length
+          if ($size -lt 1000000) { throw "MVSD-Maus.exe unerwartet klein: $size Byte" }
+          $bytes = [System.IO.File]::ReadAllBytes($exe)
+          function ContainsUtf16([string] $text) {
+            $needle = [System.Text.Encoding]::Unicode.GetBytes($text)
+            for ($i = 0; $i -le $bytes.Length - $needle.Length; $i++) {
+              $ok = $true
+              for ($j = 0; $j -lt $needle.Length; $j++) {
+                if ($bytes[$i + $j] -ne $needle[$j]) { $ok = $false; break }
+              }
+              if ($ok) { return $true }
+            }
+            return $false
+          }
+          if (-not (ContainsUtf16 "2.2.0.0")) { throw "EXE enthält keine Version 2.2.0.0" }
+          if (-not (ContainsUtf16 "AUTOMATISCHES EMOTE")) { throw "EXE enthält kein Emote-Modul" }
+          "OK: $size Byte, Version 2.2.0.0, mit Emote-Modul"
+
+      - name: SHA256-Prüfsumme
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "MVSD-Maus.exe" -Algorithm SHA256).Hash
+          "$hash  MVSD-Maus.exe" | Set-Content "SHA256SUMS.exe.txt" -Encoding ascii
+
+      - name: EXE als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: MVSD-Maus-exe
+          path: |
+            MVSD-Maus.exe
+            SHA256SUMS.exe.txt
+          if-no-files-found: error
+          retention-days: 30
