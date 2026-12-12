@@ -1,4 +1,4 @@
-﻿MVSD Maus 2.1 – Integrationsprüfung
+﻿MVSD Maus 2.1 – Integrationsprüfung (Regressionstest 2.2; 2.2 selbst nicht neu geprüft)
 Wine 10, AutoHotkey 2.0.31, lokale kompilierte EXE und simuliertes Testfenster. Kein Live-Roblox.
 
 PASS  Neue Buttons behalten eigenes Design

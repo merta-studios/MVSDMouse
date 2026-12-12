@@ -1,4 +1,4 @@
-MVSD MAUS 2.1 – PRÜFSTAND
+MVSD MAUS 2.2 – PRÜFSTAND
 ========================
 29.10.2026
 
@@ -6,7 +6,9 @@ Umgebung: Wine 10, 64-Bit-Präfix mit 32-Bit-Unterstützung, AutoHotkey 2.0.31.
 Die mitgelieferte BAT wurde mit den beigefügten offiziellen Werkzeugen
 verwendet, um eine eigenständige 64-Bit-EXE zu bauen.
 
-Erneut geprüft, mit der tatsächlich kompilierten Version 2.1:
+Hinweis 2.2: Die folgenden 2.1-Prüfergebnisse stammen von der kompilierten 2.1-EXE (Wine 10).
+2.2 wurde bisher nur statisch geprüft (Syntax, Heuristiken-Test offline, keine EXE); es gibt noch kein
+gebautes 2.2-EXE-Artefakt. Erneut geprüft, mit der tatsächlich kompilierten Version 2.1:
 - 28 Zustandsprüfungen: Modus-Test-Ergebnis.txt
 - 39 Eingabe-, Hinweis-, Oberflächen- und Lebenszyklusprüfungen:
   Integration-Test-Ergebnis.txt

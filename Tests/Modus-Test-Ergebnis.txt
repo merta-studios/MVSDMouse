@@ -1,4 +1,4 @@
-﻿MVSD Maus 2.1 – Zustandsprüfung (offline)
+﻿MVSD Maus 2.1 – Zustandsprüfung (offline) – Regressionstest 2.2
 
 PASS  Neustart ist vollständig ausgeschaltet
 PASS  Ohne Modus kein Remapping
