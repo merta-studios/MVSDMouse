@@ -2,8 +2,10 @@ name: EXE bauen
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, arena/7c68deba-mvsdmouse]
+  # push-Trigger vorerst deaktiviert: Ahk2Exe hängt auf GitHub-Hosted-Runners.
+  # Nach Heilung des Headless-Kompilierens hier wieder aktivieren:
+  # push:
+  #   branches: [main]
 
 permissions:
   contents: read
