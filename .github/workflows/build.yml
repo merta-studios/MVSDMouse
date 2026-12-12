@@ -47,9 +47,6 @@ jobs:
         run: |
           set -euxo pipefail
           export PATH=/opt/wine-stable/bin:$PATH
-          export WINEARCH=win32
-          export WINEPREFIX="$HOME/.wine32"
-          rm -rf "$WINEPREFIX"
           xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
             /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
             /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
