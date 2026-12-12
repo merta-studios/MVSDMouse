@@ -54,14 +54,23 @@ jobs:
 
       - name: Kompiliere mit Ahk2Exe
         run: |
-          set -euxo pipefail
+          set -uxo pipefail
           export PATH=/opt/wine-stable/bin:$PATH
-          xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \\
-            /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \\
-            /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \\
-            /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \\
-            /icon "$GITHUB_WORKSPACE/Quellcode/App.ico" \\
-            /compress 0 /silent 2>&1 | tee -a build-output.log
+          {
+            echo "=== workspace ==="
+            ls -la .
+            ls -la Werkzeuge || true
+            echo "=== wine --no-mono Ahk2Exe.exe ==="
+            xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
+              /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
+              /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
+              /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \
+              /icon "$GITHUB_WORKSPACE/Quellcode/App.ico" \
+              /compress 0 /silent
+            echo "wine exit code: $?"
+            echo "=== workspace after ==="
+            ls -la . || true
+          } 2>&1 | tee -a build-output.log
           test -f "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe"
           mv "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" "$GITHUB_WORKSPACE/MVSD-Maus.exe"
 
