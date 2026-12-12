@@ -27,46 +27,36 @@ jobs:
           set -euxo pipefail
           {
             sudo dpkg --add-architecture i386
-            sudo mkdir -pm755 /etc/apt/keyrings
-            wget -qO - https://dl.winehq.org/wine-builds/winehq.key | sudo gpg --dearmor -o /etc/apt/keyrings/winehq-archive.key
-            echo "deb [arch=amd64,i386 signed-by=/etc/apt/keyrings/winehq-archive.key] https://dl.winehq.org/wine-builds/ubuntu/ noble main" | sudo tee /etc/apt/sources.list.d/winehq.list
             sudo apt-get update
-            apt-cache policy wine-stable wine-stable-amd64 wine-stable-i386 winehq-stable || true
-            sudo apt-get install -y --install-recommends wine-stable-amd64=10.0.0.0~noble-1 wine-stable-i386=10.0.0.0~noble-1 xvfb
-            export PATH=/opt/wine-stable/bin:$PATH
+            apt-cache policy wine wine32 wine64 || true
+            sudo apt-get install -y --install-recommends wine wine32:i386 xvfb
             wine --version
           } 2>&1 | tee build-output.log
 
       - name: Wine initialisieren (wine --version)
         run: |
           set -euxo pipefail
-          export PATH=/opt/wine-stable/bin:$PATH
           xvfb-run -a wine --version 2>&1 | tee build-output.log
 
       - name: Wine-Layout prüfen (Debug)
         run: |
           set -euxo pipefail
           {
-            echo "=== /opt/wine-stable/bin ==="
-            ls -la /opt/wine-stable/bin || true
-            echo "=== find wineserver ==="
-            find /opt/wine-stable -iname "wineserver*" 2>&1 || true
-            echo "=== find wine wrapper ==="
-            file /opt/wine-stable/bin/wine /opt/wine-stable/bin/wine64 2>&1 || true
-            echo "=== PATH/which ==="
-            export PATH=/opt/wine-stable/bin:$PATH
+            echo "=== stock wine layout ==="
             which wine wine64 wineserver winecfg || true
-            echo "=== wine64 --version ==="
-            wine64 --version || true
-            echo "=== wineserver --version ==="
-            wineserver --version || true
+            ls -la /usr/lib/wine/ 2>&1 || true
+            ls -la /usr/lib/i386-linux-gnu/wine/ 2>&1 || true
+            echo "=== dpkg wine ==="
+            dpkg -l | grep -E "^ii +wine" || true
           } 2>&1 | tee -a build-output.log
 
-      - name: Kompiliere mit Ahk2Exe (wine64)
+      - name: Kompiliere mit Ahk2Exe (win32-Prefix)
         run: |
           set -euxo pipefail
-          export PATH=/opt/wine-stable/bin:$PATH
-          xvfb-run -a wine64 --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
+          export WINEARCH=win32
+          export WINEPREFIX="$HOME/.wine32"
+          rm -rf "$WINEPREFIX"
+          xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
             /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
             /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
             /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \
