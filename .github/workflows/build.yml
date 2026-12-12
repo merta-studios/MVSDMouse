@@ -12,21 +12,25 @@ jobs:
   build:
     name: EXE bauen (Windows)
     runs-on: windows-latest
+    timeout-minutes: 10
 
     steps:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: BAUEN.bat ausführen (inkl. Log)
+      - name: Kompiliere MVSD-Maus.exe (Ahk2Exe)
         shell: cmd
+        timeout-minutes: 6
         run: |
-          call BAUEN.bat /ohne-pause > build-output.log 2>&1
-          echo EXITCODE=%ERRORLEVEL%
+          "Werkzeuge\Ahk2Exe.exe" /in "Quellcode\MVSD-Maus.ahk" /out "MVSD-Maus.neu.exe" /base "Werkzeuge\AutoHotkey64.exe" /icon "Quellcode\App.ico" /compress 0 /silent > build-output.log 2>&1
+          set "RC=%ERRORLEVEL%"
           type build-output.log
-        continue-on-error: true
+          if not "%RC%"=="0" exit /b 1
+          if not exist "MVSD-Maus.neu.exe" exit /b 1
+          move /y "MVSD-Maus.neu.exe" "MVSD-Maus.exe"
+          echo OK: MVSD-Maus.exe erstellt
 
       - name: EXE prüfen
-        if: success()
         shell: pwsh
         run: |
           $exe = "MVSD-Maus.exe"
@@ -45,14 +49,11 @@ jobs:
             }
             return $false
           }
-          if (-not (Test-Path "build-output.log")) { "build-output.log fehlt" }
-          else { Get-Content "build-output.log" }
-          if (-not (ContainsUtf16 "2.2.0.0")) { throw "EXE enthält keine Version 2.2.0.0 (siehe build-output.log oben)" }
-          if (-not (ContainsUtf16 "AUTOMATISCHES EMOTE")) { throw "EXE enthält kein Emote-Modul (siehe build-output.log oben)" }
+          if (-not (ContainsUtf16 "2.2.0.0")) { throw "EXE enthält keine Version 2.2.0.0" }
+          if (-not (ContainsUtf16 "AUTOMATISCHES EMOTE")) { throw "EXE enthält kein Emote-Modul" }
           "OK: $size Byte, Version 2.2.0.0, mit Emote-Modul"
 
       - name: SHA256-Prüfsumme
-        if: success()
         shell: pwsh
         run: |
           $hash = (Get-FileHash "MVSD-Maus.exe" -Algorithm SHA256).Hash
@@ -64,7 +65,7 @@ jobs:
         with:
           name: build-log
           path: build-output.log
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: EXE als Artefakt hochladen
         if: success()
