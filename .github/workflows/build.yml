@@ -43,11 +43,20 @@ jobs:
           export PATH=/opt/wine-stable/bin:$PATH
           xvfb-run -a wine --version 2>&1 | tee build-output.log
 
-      - name: Kompiliere mit Ahk2Exe (direkt, win32-Prefix)
+      - name: Wine-Layout prüfen (Debug)
+        run: |
+          set -eux
+          ls -la /opt/wine-stable/bin || true
+          ls -la /opt/wine-stable/lib || true
+          which wine wine64 wineserver winecfg || true
+          export PATH=/opt/wine-stable/bin:$PATH
+          which wine64 wineserver wine || true
+
+      - name: Kompiliere mit Ahk2Exe (wine64)
         run: |
           set -euxo pipefail
           export PATH=/opt/wine-stable/bin:$PATH
-          xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
+          xvfb-run -a wine64 --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
             /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
             /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
             /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \
