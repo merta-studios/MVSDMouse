@@ -38,8 +38,10 @@ class EmoteDetect {
         y0 := rect.Top + Round(rect.Height * 0.16)
         y1 := rect.Top + Round(rect.Height * 0.26)
         hits := 0
-        for y in y0 .. y1 step step {
-            for x in x0 .. x1 step step {
+        y := y0
+        while y <= y1 {
+            x := x0
+            while x <= x1 {
                 try {
                     color := PixelGetColor(x, y)
                     r := color & 0xFF
@@ -48,7 +50,9 @@ class EmoteDetect {
                     if r >= 30 && r <= 62 && g >= 92 && g <= 118 && b >= 46 && b <= 74
                         hits++
                 }
+                x += step
             }
+            y += step
         }
         return hits
     }
@@ -62,8 +66,10 @@ class EmoteDetect {
         y1 := rect.Top + Round(rect.Height * 0.70)
         hits := 0
         minX := 2147483647, maxX := -1, minY := 2147483647, maxY := -1
-        for y in y0 .. y1 step step {
-            for x in x0 .. x1 step step {
+        y := y0
+        while y <= y1 {
+            x := x0
+            while x <= x1 {
                 try {
                     color := PixelGetColor(x, y)
                     r := color & 0xFF
@@ -82,7 +88,9 @@ class EmoteDetect {
                             maxY := y
                     }
                 }
+                x += step
             }
+            y += step
         }
         if hits < 60
             return false
