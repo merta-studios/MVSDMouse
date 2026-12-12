@@ -2,79 +2,70 @@ name: EXE bauen
 
 on:
   workflow_dispatch:
-  # push-Trigger vorerst deaktiviert: Ahk2Exe hängt auf GitHub-Hosted-Runners.
-  # Nach Heilung des Headless-Kompilierens hier wieder aktivieren:
-  # push:
-  #   branches: [main]
+  push:
+    branches: [main, arena/7c68deba-mvsdmouse]
 
 permissions:
   contents: read
 
-# Hinweis 2.2: Ahk2Exe 1.1.37.02a2 (32-Bit-GUI-Compiler, siehe Werkzeuge\HERKUNFT.txt)
-# hängt beim Kompilieren unter GitHub-Actions-Headless-Runners (beide Wege: vendoren
-# und benmusson/ahk2exe-action). Auf einem echten Windows-Rechner funktioniert der
-# Build zuverlässig (der 2.1-Build wurde so über Wine 10 gebaut). Siehe AENDERUNGEN.txt.
+# 2.2: Ahk2Exe (32-Bit-GUI) hängt beim Kompilieren auf GitHub-Hosted-Windows-Runners.
+# Stattdessen derselbe nachgewiesene Pfad wie beim 2.1-Build (siehe Tests/PRUEFSTAND.txt):
+# Linux-Runner + Wine + xvfb (headless X-Display).
 
 jobs:
   build:
-    name: EXE bauen (Windows)
-    runs-on: windows-latest
-    timeout-minutes: 8
+    name: EXE bauen (Linux + Wine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: Kompiliere MVSD-Maus.exe via BAUEN.bat
-        shell: cmd
-        timeout-minutes: 6
+      - name: Wine installieren
         run: |
-          call BAUEN.bat /ohne-pause > build-output.log 2>&1
-          set "RC=%ERRORLEVEL%"
-          type build-output.log
-          if not "%RC%"=="0" exit /b 1
-          if not exist "MVSD-Maus.exe" exit /b 1
-          echo OK: MVSD-Maus.exe erstellt
+          set -eux
+          sudo dpkg --add-architecture i386
+          sudo mkdir -pm755 /etc/apt/keyrings
+          wget -qO - https://dl.winehq.org/wine-builds/winehq.key | sudo gpg --dearmor -o /etc/apt/keyrings/winehq-archive.key
+          echo "deb [arch=amd64,i386 signed-by=/etc/apt/keyrings/winehq-archive.key] https://dl.winehq.org/wine-builds/ubuntu/ noble main" | sudo tee /etc/apt/sources.list.d/winehq.list
+          sudo apt-get update
+          sudo apt-get install -y --install-recommends winehq-stable xvfb
+          wine --version
+
+      - name: Kompiliere mit BAUEN.bat
+        run: |
+          set -eux
+          xvfb-run -a wine "BAUEN.bat /ohne-pause"
 
       - name: EXE prüfen
-        shell: pwsh
-        run: |
-          $exe = "MVSD-Maus.exe"
-          if (-not (Test-Path $exe)) { throw "MVSD-Maus.exe fehlt" }
-          $size = (Get-Item $exe).Length
-          if ($size -lt 1000000) { throw "MVSD-Maus.exe unerwartet klein: $size Byte" }
-          $bytes = [System.IO.File]::ReadAllBytes($exe)
-          function ContainsUtf16([string] $text) {
-            $needle = [System.Text.Encoding]::Unicode.GetBytes($text)
-            for ($i = 0; $i -le $bytes.Length - $needle.Length; $i++) {
-              $ok = $true
-              for ($j = 0; $j -lt $needle.Length; $j++) {
-                if ($bytes[$i + $j] -ne $needle[$j]) { $ok = $false; break }
-              }
-              if ($ok) { return $true }
-            }
-            return $false
-          }
-          if (-not (ContainsUtf16 "2.2.0.0")) { throw "EXE enthält keine Version 2.2.0.0" }
-          if (-not (ContainsUtf16 "AUTOMATISCHES EMOTE")) { throw "EXE enthält kein Emote-Modul" }
-          "OK: $size Byte, Version 2.2.0.0, mit Emote-Modul"
+        run: python3 - <<'PY'
+          import sys
+          data = open("MVSD-Maus.exe","rb").read()
+          if len(data) < 1_000_000:
+              print("FAIL: EXE zu klein", len(data), file=sys.stderr); sys.exit(1)
+          def contains(text):
+              needle = text.encode("utf-16-le")
+              return needle in data
+          ok = True
+          for needle in ["2.2.0.0", "AUTOMATISCHES EMOTE"]:
+              if not contains(needle):
+                  print("FAIL: %r fehlt" % needle, file=sys.stderr); ok = False
+          if not ok:
+              sys.exit(1)
+          print("OK:", len(data), "Byte, Version 2.2.0.0, Emote-Modul")
+          PY
 
       - name: SHA256-Prüfsumme
-        shell: pwsh
-        run: |
-          $hash = (Get-FileHash "MVSD-Maus.exe" -Algorithm SHA256).Hash
-          "$hash  MVSD-Maus.exe" | Set-Content "SHA256SUMS.exe.txt" -Encoding ascii
-
-      - name: Diagnose-Artefakt (nur bei Fehler)
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build-output.log
-          if-no-files-found: warn
+        run: python3 - <<'PY'
+          import hashlib
+          digest = hashlib.sha256(open("MVSD-Maus.exe","rb").read()).hexdigest()
+          with open("SHA256SUMS.exe.txt","w") as fh:
+              fh.write("%s  MVSD-Maus.exe\n" % digest)
+          print(digest)
+          PY
 
       - name: EXE als Artefakt hochladen
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: MVSD-Maus-exe
