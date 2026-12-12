@@ -22,14 +22,17 @@ jobs:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: Wine installieren (Ubuntu-Standard, 32-Bit-Support)
+      - name: Wine installieren (WineHQ 10.0, amd64+i386)
         run: |
           set -euxo pipefail
           {
             sudo dpkg --add-architecture i386
+            sudo mkdir -pm755 /etc/apt/keyrings
+            wget -qO - https://dl.winehq.org/wine-builds/winehq.key | sudo gpg --dearmor -o /etc/apt/keyrings/winehq-archive.key
+            echo "deb [arch=amd64,i386 signed-by=/etc/apt/keyrings/winehq-archive.key] https://dl.winehq.org/wine-builds/ubuntu/ noble main" | sudo tee /etc/apt/sources.list.d/winehq.list
             sudo apt-get update
-            apt-cache policy wine wine32 wine64 || true
-            sudo apt-get install -y --install-recommends wine wine32:i386 xvfb
+            apt-cache policy winehq-stable || true
+            sudo apt-get install -y --install-recommends winehq-stable=10.0.0.0~noble-1 wine-stable-amd64=10.0.0.0~noble-1 wine-stable-i386=10.0.0.0~noble-1 xvfb
             wine --version
           } 2>&1 | tee build-output.log
 
