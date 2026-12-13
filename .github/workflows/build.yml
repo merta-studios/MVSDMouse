@@ -76,6 +76,10 @@ jobs:
             /compress 0 /silent verbose
           echo "Ahk2Exe rc=$?"
           wineserver -w
+          echo "====== Startprotokoll des Skripts ======"
+          cat /root/.wine/drive_c/users/root/Temp/mvsd-start.log 2>&1 | tail -10
+          echo "====== Temp-Verzeichnis ======"
+          ls -la /root/.wine/drive_c/users/root/Temp 2>&1 | tail -12
           echo "====== RESULT ======"
           ls -la /work/MVSD-Maus.neu.exe 2>&1
           INNERSCRIPT
