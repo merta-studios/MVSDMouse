@@ -1,0 +1,47 @@
+++ id -u
+++ id -g
++ docker run --rm -v /home/runner/work/MVSDMouse/MVSDMouse:/work -v /tmp/run-container.sh:/run.sh -e HOST_UID=1001 -e HOST_GID=1001 --user root mvsd-wine bash /run.sh
++ export HOME=/root
++ HOME=/root
++ export WINEPREFIX=/root/.wine
++ WINEPREFIX=/root/.wine
++ rm -rf /root/.wine
++ xvfb-run -a wineboot --init
+wine: created the configuration directory '/root/.wine'
+004c:err:ole:StdMarshalImpl_MarshalInterface Failed to create ifstub, hr 0x80004002
+004c:err:ole:CoMarshalInterface Failed to marshal the interface {6d5140c1-7436-11ce-8034-00aa006009fa}, hr 0x80004002
+004c:err:ole:apartment_get_local_server_stream Failed: 0x80004002
+wine: configuration in L"/root/.wine" has been updated.
++ wineserver -w
+X connection to :99 broken (explicit kill or server shutdown).
+X connection to :99 broken (explicit kill or server shutdown).
++ B=/root/.wine/drive_c/build
++ rm -rf /root/.wine/drive_c/build
++ mkdir -p /root/.wine/drive_c/build/base
++ cp /work/Werkzeuge/Ahk2Exe.exe /root/.wine/drive_c/build/Ahk2Exe.exe
++ cp /work/Werkzeuge/AutoHotkey64.exe /root/.wine/drive_c/build/base/AutoHotkey64.exe
++ cp /work/Quellcode/App.ico /root/.wine/drive_c/build/App.ico
++ cp /work/Quellcode/MVSD-Maus.ahk /root/.wine/drive_c/build/MVSD-Maus.ahk
++ cp -r /work/Quellcode/Lib /root/.wine/drive_c/build/Lib
++ cd /root/.wine/drive_c/windows
++ timeout 420 xvfb-run -a wine 'C:\\build\\Ahk2Exe.exe' /in 'C:\\build\\MVSD-Maus.ahk' /out 'Z:\\work\\MVSD-Maus.neu.exe' /base 'C:\\build\\base\\AutoHotkey64.exe' /icon 'C:\\build\\App.ico' /compress 0 /silent verbose
++ grep -viE 'x connection|XIO:'
+Ahk2Exe Status: Auto-including any functions called from a library...
+Ahk2Exe Status: Processing directive: SetName MVSD Maus
+Ahk2Exe Status: Processing directive: SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
+Ahk2Exe Status: Processing directive: SetVersion 2.2.1.0
+Ahk2Exe Status: Processing directive: SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
+Ahk2Exe Status: Processing directive: SetOrigFilename MVSD-Maus.exe
+Ahk2Exe Status: Changing the main icon...
+Ahk2Exe Status: Changing version information...
+Ahk2Exe Status: Adding: Master Script
+Ahk2Exe Status: Moving .exe to destination
+Successfully compiled as:
+"Z:\work\MVSD-Maus.neu.exe"
++ wineserver -w
++ ls -la /work/MVSD-Maus.neu.exe
+-rwxr-xr-x 1 root root 1341440 Dec 13 12:11 /work/MVSD-Maus.neu.exe
++ chmod 644 /work/MVSD-Maus.neu.exe
++ chown 1001:1001 /work/MVSD-Maus.neu.exe
++ ls -la /work/MVSD-Maus.neu.exe
+-rw-r--r-- 1 1001 1001 1341440 Dec 13 12:11 /work/MVSD-Maus.neu.exe
