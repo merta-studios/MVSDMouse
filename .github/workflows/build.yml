@@ -58,7 +58,7 @@ jobs:
             xvfb-run -a wine --version
             xvfb-run -a wineboot --init
             mkdir -p /home/wineuser/.wine/drive_c/windows
-            curl -L -s -o /home/wineuser/ahk.zip https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.31/AutoHotkey_2.0.31.zip
+            wget -q -O /home/wineuser/ahk.zip https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.31/AutoHotkey_2.0.31.zip
             unzip -o -q /home/wineuser/ahk.zip AutoHotkeyU32.exe -d /home/wineuser/u32
           "
           cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
