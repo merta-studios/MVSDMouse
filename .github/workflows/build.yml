@@ -87,7 +87,7 @@ jobs:
           SPLIT
           for k in 01 02 03 04 05 06 07 08 09 10 11 12 13; do
             rm -f "$B/diag/p$k.txt"
-            msg=$(timeout 25 xvfb-run -a wine 'C:\\build\\diag\\p'$k'.ahk' /ErrorStdOut 2>&1 | grep -viE "x connection|XIO:|fixme|ole:|^$" | head -3)
+            msg=$(timeout 25 xvfb-run -a wine 'C:\\build\\base\\AutoHotkey64.exe' /ErrorStdOut 'C:\\build\\diag\\p'$k'.ahk' 2>&1 | grep -viE "x connection|XIO:|fixme|ole:|^$" | head -3)
             rc=$?
             if [ -f "$B/diag/p$k.txt" ]; then echo "PARSE-OK   p$k"; else echo "PARSE-FEHL p$k :: $msg"; fi
           done
