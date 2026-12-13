@@ -1,3 +1,21 @@
+MVSD MAUS 2.2.9
+===============
+
+Behoben: Das Programm startete nicht, wenn noch eine haengende Altfassung lief.
+- Ursache: Die Fenstersuche lief ohne DetectHiddenWindows und fand damit nur
+  SICHTBARE Fenster. Eine Altfassung im Hintergrund hat oft kein sichtbares
+  Fenster - sie wurde nicht gefunden, und die neue Fassung beendete sich still.
+  Fuer den Benutzer sah es aus, als starte das Programm gar nicht.
+- Korrektur: Die Fenstersuche bezieht versteckte Fenster ein. Zusaetzlich wird
+  die Prozessliste ausgewertet - verlaesslicher als Fenster.
+- Entscheidend: Eine laufende Altinstanz verhindert den Start nicht mehr. Sie
+  wird beendet (Tasten werden freigegeben), danach laeuft die neue Fassung.
+  Ist der Instanz-Lock ohne Besitzer, wird einfach fortgefahren.
+
+Neu: Unbehandelte Fehler werden protokolliert (OnError) und landen in
+%TEMP%\MVSD-Fehler.log sowie als ABBRUCH-Zeile in %TEMP%\MVSD-Start.log.
+Damit ist ein stiller Startabbruch kuenftig nachvollziehbar.
+
 MVSD MAUS 2.2.8
 ===============
 
