@@ -1,4 +1,8 @@
 #Requires AutoHotkey v2.0
+; Warnungen auf die Standardausgabe leiten statt in einen Dialog: Beim
+; Kompilieren laeuft das Skript ohne sichtbaren Desktop, ein Dialog wuerde
+; den Vorgang blockieren.
+#Warn All, StdOut
 #SingleInstance Off
 #Include Lib\Modus.ahk
 #Include Lib\Design.ahk

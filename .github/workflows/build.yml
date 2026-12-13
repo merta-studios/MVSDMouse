@@ -8,11 +8,12 @@ on:
 permissions:
   contents: write
 
-# 2.2: Ahk2Exe (32-Bit-GUI-Compiler) läuft auf Windows-Runnern im CI nicht
-# zuverlässig. Stattdessen Linux-Runner + Docker: Ubuntu 26.04 mit WineHQ
-# stable (11.0, WoW64 -- ein 64-Bit-Praefix führt x86- und x64-PEs aus) +
-# xvfb. Ablauf: wineboot --init, Toolchain in den Prefix kopieren, Ahk2Exe
-# mit Windows-Pfaden (C:\windows, Z:\work) aufrufen.
+# 2.2: Ahk2Exe laeuft im CI unter Linux + Wine statt auf einem Windows-Runner.
+# Image: Ubuntu 24.04 mit Ubuntu-Wine 9.0 (wine64 + wine32:i386) und xvfb.
+# Ablauf: wineboot --init, Toolchain in den Prefix kopieren, Ahk2Exe mit
+# Windows-Pfaden aufrufen. Die Basis liegt in einem eigenen Unterordner, damit
+# Ahk2Exe sie nicht als zweite AutoHotkey-Installation findet und der
+# Auto-Include-Lauf des Skripts entfaellt.
 
 jobs:
   build:
@@ -44,22 +45,18 @@ jobs:
             docker build -t mvsd-wine -f /tmp/Dockerfile.mvsd /tmp
           } 2>&1 | tee build-output.log
 
-      - name: Wine bootstrappen + Probe
+      - name: EXE mit Ahk2Exe im Wine-Prefix bauen
         run: |
-          set -ux
+          set -euxo pipefail
           cat > /tmp/run-container.sh <<'INNERSCRIPT'
           #!/bin/bash
-          set -x
+          set -euxo pipefail
           export HOME=/root
           export WINEPREFIX=/root/.wine
           rm -rf "$WINEPREFIX"
-          wine --version
-          wine64 --version 2>&1 || true
           xvfb-run -a wineboot --init
           wineserver -w
-          echo "--- 32/64-Bit-Loader im Prefix ---"
-          ls -la "$WINEPREFIX/drive_c/windows/system32/kernel32.dll" 2>&1
-          ls -la "$WINEPREFIX/drive_c/windows/syswow64/kernel32.dll" 2>&1
+
           B="$WINEPREFIX/drive_c/build"
           rm -rf "$B"; mkdir -p "$B/base"
           cp /work/Werkzeuge/Ahk2Exe.exe "$B/Ahk2Exe.exe"
@@ -67,24 +64,16 @@ jobs:
           cp /work/Quellcode/App.ico "$B/App.ico"
           cp /work/Quellcode/MVSD-Maus.ahk "$B/MVSD-Maus.ahk"
           cp -r /work/Quellcode/Lib "$B/Lib"
-          mkdir -p "$B/diag"
 
-          cp /work/.github/wine-diag.sh /tmp/wine-diag.sh
-          bash /tmp/wine-diag.sh
-          echo "====== Kompilieren ======"
-          echo "====== Kompilieren ======"
           cd "$WINEPREFIX/drive_c/windows"
           timeout 420 xvfb-run -a wine 'C:\\build\\Ahk2Exe.exe' \
             /in 'C:\\build\\MVSD-Maus.ahk' \
             /out 'Z:\\work\\MVSD-Maus.neu.exe' \
             /base 'C:\\build\\base\\AutoHotkey64.exe' \
             /icon 'C:\\build\\App.ico' \
-            /compress 0 /silent verbose 2>&1 | tail -30
-          echo "compile rc=$?"
+            /compress 0 /silent verbose 2>&1 | grep -viE 'x connection|XIO:'
           wineserver -w
-
-          echo "====== RESULT ======"
-          ls -la /work/MVSD-Maus.neu.exe 2>&1
+          ls -la /work/MVSD-Maus.neu.exe
           INNERSCRIPT
           chmod +x /tmp/run-container.sh
           cat /tmp/run-container.sh
