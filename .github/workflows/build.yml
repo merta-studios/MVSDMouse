@@ -69,26 +69,9 @@ jobs:
           cp -r /work/Quellcode/Lib "$B/Lib"
           mkdir -p "$B/diag"
 
-          echo "====== /validate je Design-Funktion ======"
-          python3 - "$B" <<'SPLIT'
-          import sys, re, pathlib
-          b = pathlib.Path(sys.argv[1])
-          lines = (b / "Lib" / "Design.ahk").read_text(encoding="utf-8").split("\n")
-          starts = [(i+1, re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(", l).group(1))
-                    for i, l in enumerate(lines) if re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(", l)]
-          d = b / "diag"; d.mkdir(parents=True, exist_ok=True)
-          for n, (ln, name) in enumerate(starts):
-              endln = starts[n+1][0]-1 if n+1 < len(starts) else len(lines)
-              (d / ("v_%s.ahk" % name)).write_text("\n".join(lines[ln-1:endln]) + "\n", encoding="utf-8")
-          SPLIT
-          for f in "$B"/diag/v_*.ahk; do
-            nm=$(basename "$f")
-            timeout 40 xvfb-run -a wine 'C:\\build\\base\\AutoHotkey64.exe' /validate "C:\\build\\diag\\$nm" >/tmp/v.log 2>&1
-            rc=$?
-            if [ $rc -eq 0 ]; then echo "OK    $nm"
-            else echo "PROBLEM $nm (rc=$rc) :: $(grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -4 | tr '\n' ' ')"; fi
-          done
-
+          cp /work/.github/wine-diag.sh /tmp/wine-diag.sh
+          bash /tmp/wine-diag.sh
+          echo "====== Kompilieren ======"
           echo "====== Kompilieren ======"
           cd "$WINEPREFIX/drive_c/windows"
           timeout 420 xvfb-run -a wine 'C:\\build\\Ahk2Exe.exe' \
