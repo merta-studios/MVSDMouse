@@ -123,6 +123,7 @@ jobs:
         run: |
           set -euxo pipefail
           mv "MVSD-Maus.neu.exe" "MVSD-Maus.exe"
+          chmod 644 MVSD-Maus.exe
           rm -f SHA256SUMS.exe.txt
           python3 - <<'PY'
           import hashlib, pathlib
