@@ -9,7 +9,7 @@
 #Include Lib\Emote.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.1.0
+;@Ahk2Exe-SetVersion 2.2.2.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -20,9 +20,10 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.1"
+APP_VERSION := "2.2.2"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
+WM_CLOSE := 0x0010
 INSTALL_DIR := EnvGet("LOCALAPPDATA") "\MVSD-Maus"
 INSTALLED_EXE := INSTALL_DIR "\MVSD-Maus.exe"
 SETTINGS := INSTALL_DIR "\Einstellungen.ini"
@@ -80,21 +81,6 @@ if background && !App.Module {
     ExitApp()
 }
 
-; Ein aktiviertes Modul verwendet seine feste persönliche Installation.
-if App.Module && !IsInstalledCopy() {
-    if FileExist(INSTALLED_EXE) {
-        try Run('"' INSTALLED_EXE '" ' (background ? "--background" : "--open"))
-        catch
-            MsgBox("Die installierte Kopie konnte nicht geöffnet werden. Bitte erneut starten oder die Installation entfernen.", "MVSD Maus", "Icon!")
-        ExitApp()
-    }
-    App.Module := false
-    WriteSetting("ModuleActive", "0")
-    TryDelete(STARTUP_LINK)
-    if background
-        ExitApp()
-}
-
 App.Mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\MVSDMaus_v2_OneInstance", "Ptr")
 mutexError := A_LastError
 if !App.Mutex {
@@ -102,19 +88,45 @@ if !App.Mutex {
     ExitApp(1)
 }
 if mutexError = 183 {
-    if !background {
-        DetectHiddenWindows(true)
-        Loop 30 {
-            hwnd := FindRunningPanel()
-            if hwnd {
-                DllCall("PostMessageW", "Ptr", hwnd, "UInt", SHOW_MESSAGE, "UPtr", 0, "Ptr", 0)
-                break
+    ; Es laeuft bereits eine Instanz. Ist das eine andere Fassung (z. B. das
+    ; alte 2.1 im Hintergrund), wird sie regulaer beendet, damit diese Fassung
+    ; uebernehmen kann. Sonst wuerde die alte Version den Wechsel blockieren.
+    other := FindRunningPanel()
+    if other && IsForeignInstance(other) && !background {
+        if MsgBox("Es läuft noch MVSD Maus " GetWindowVersion(other) " im Hintergrund."
+            . "`n`nBeenden und diese Fassung (" APP_VERSION ") starten?", "MVSD Maus", "YesNo Icon? Default1") = "Yes" {
+            if CloseForeignInstance(other) {
+                Sleep(600)
+                DllCall("CloseHandle", "Ptr", App.Mutex)
+                try Run('"' A_ScriptFullPath '" --open')
+                ExitApp()
             }
-            Sleep(50)
+            MsgBox("Die alte Instanz konnte nicht beendet werden. Bitte im Task-Manager den Prozess MVSD-Maus.exe beenden und erneut starten.", "MVSD Maus", "Icon!")
+        }
+        DllCall("CloseHandle", "Ptr", App.Mutex)
+        ExitApp()
+    }
+    if !background {
+        hwnd := other
+        if hwnd {
+            DllCall("PostMessageW", "Ptr", hwnd, "UInt", SHOW_MESSAGE, "UPtr", 0, "Ptr", 0)
         }
     }
     DllCall("CloseHandle", "Ptr", App.Mutex)
     ExitApp()
+}
+
+; Erst wenn keine andere Instanz mehr laeuft, wird die installierte Kopie
+; angeglichen. Vorher ist die Datei gesperrt. Wichtig: Das muss VOR dem Start
+; der Oberflaeche passieren - fruehere Fassungen sprangen bei aktivem Modul
+; sofort auf die installierte Kopie und zeigten dadurch dauerhaft die alte
+; Version, ohne dass ein Update greifen konnte.
+if A_IsCompiled && !IsInstalledCopy() {
+    if (SyncInstalledCopy() = "aelter") {
+        ; Die installierte Kopie ist neuer als diese Datei: die neuere gewinnt.
+        try Run('"' INSTALLED_EXE '" ' (background ? "--background" : "--open"))
+        ExitApp()
+    }
 }
 
 OnExit(Cleanup)
@@ -169,6 +181,43 @@ SyncInstalledCopy() {
     catch
         return "fehler"
     return "ersetzt"
+}
+
+; Ist das gefundene Fenster eine andere Fassung als diese laufende EXE?
+IsForeignInstance(hwnd) {
+    other := GetWindowVersion(hwnd)
+    return other != "" && other != APP_VERSION
+}
+
+; Liest die Version aus dem Fenstertitel ("MVSD Maus 2.1 – Einstellungen").
+GetWindowVersion(hwnd) {
+    try title := WinGetTitle("ahk_id " hwnd)
+    catch
+        return ""
+    if RegExMatch(title, "i)MVSD Maus\s+([0-9]+(?:\.[0-9]+)*)", &m)
+        return m[1]
+    return ""
+}
+
+; Beendet eine fremde Instanz regulaer ueber ihre Fensternachricht, damit sie
+; ihre Tasten sauber freigibt. Notfalls ueber den Prozess.
+CloseForeignInstance(hwnd) {
+    try {
+        DllCall("PostMessageW", "Ptr", hwnd, "UInt", WM_CLOSE, "UPtr", 0, "Ptr", 0)
+        Loop 40 {
+            Sleep(100)
+            if !WinExist("ahk_id " hwnd)
+                return true
+        }
+    }
+    try {
+        pid := WinGetPID("ahk_id " hwnd)
+        if pid
+            ProcessClose(pid)
+        return true
+    } catch {
+        return false
+    }
 }
 
 CompareVersion(a, b) {
