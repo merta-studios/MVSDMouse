@@ -57,16 +57,25 @@ jobs:
         run: |
           set -uxo pipefail
           export PATH=/opt/wine-stable/bin:$PATH
+          PREFIX_DIR="$HOME/.wine"
+          mkdir -p "$PREFIX_DIR/drive_c/windows" "$PREFIX_DIR/drive_c/Program Files"
+          cp "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" "$PREFIX_DIR/drive_c/windows/Ahk2Exe.exe"
+          cp "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" "$PREFIX_DIR/drive_c/windows/AutoHotkey64.exe"
+          chmod +x "$PREFIX_DIR/drive_c/windows/Ahk2Exe.exe"
+          cp "$GITHUB_WORKSPACE/Quellcode/App.ico" "$PREFIX_DIR/drive_c/windows/App.ico"
+          cp "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" "$PREFIX_DIR/drive_c/windows/MVSD-Maus.ahk"
+          rm -rf "$PREFIX_DIR/drive_c/windows/Lib"
+          cp -r "$GITHUB_WORKSPACE/Quellcode/Lib" "$PREFIX_DIR/drive_c/windows/Lib"
           {
             echo "=== workspace ==="
             ls -la .
-            ls -la Werkzeuge || true
+            ls -la "$PREFIX_DIR/drive_c/windows" || true
             echo "=== wine --no-mono Ahk2Exe.exe ==="
-            xvfb-run -a wine --no-mono "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" \
-              /in "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" \
+            xvfb-run -a wine --no-mono Ahk2Exe.exe \
+              /in "$PREFIX_DIR/drive_c/windows/MVSD-Maus.ahk" \
               /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
-              /base "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" \
-              /icon "$GITHUB_WORKSPACE/Quellcode/App.ico" \
+              /base "$PREFIX_DIR/drive_c/windows/AutoHotkey64.exe" \
+              /icon "$PREFIX_DIR/drive_c/windows/App.ico" \
               /compress 0 /silent
             echo "wine exit code: $?"
             echo "=== workspace after ==="
