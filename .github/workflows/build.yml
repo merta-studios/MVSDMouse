@@ -74,11 +74,18 @@ jobs:
             /compress 0 /silent verbose 2>&1 | grep -viE 'x connection|XIO:'
           wineserver -w
           ls -la /work/MVSD-Maus.neu.exe
+          # Die EXE entsteht als root; Rechte hier setzen, damit der Runner sie
+          # anschliessend ohne chmod uebernehmen kann.
+          chmod 644 /work/MVSD-Maus.neu.exe
+          chown "$HOST_UID:$HOST_GID" /work/MVSD-Maus.neu.exe
+          ls -la /work/MVSD-Maus.neu.exe
           INNERSCRIPT
           chmod +x /tmp/run-container.sh
           cat /tmp/run-container.sh
           {
-            docker run --rm -v "$GITHUB_WORKSPACE:/work" -v /tmp/run-container.sh:/run.sh --user root mvsd-wine bash /run.sh
+            docker run --rm -v "$GITHUB_WORKSPACE:/work" -v /tmp/run-container.sh:/run.sh \
+              -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
+              --user root mvsd-wine bash /run.sh
           } 2>&1 | tee build-output.log
 
       - name: EXE prüfen
@@ -123,7 +130,6 @@ jobs:
         run: |
           set -euxo pipefail
           mv "MVSD-Maus.neu.exe" "MVSD-Maus.exe"
-          chmod 644 MVSD-Maus.exe
           rm -f SHA256SUMS.exe.txt
           python3 - <<'PY'
           import hashlib, pathlib
