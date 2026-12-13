@@ -67,15 +67,35 @@ jobs:
           cp /work/Quellcode/MVSD-Maus.ahk "$W/MVSD-Maus.ahk"
           rm -rf "$W/Lib"
           cp -r /work/Quellcode/Lib "$W/Lib"
-          echo "====== compile ======"
-          timeout 300 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
-            /in 'C:\\windows\\MVSD-Maus.ahk' \
-            /out 'Z:\\work\\MVSD-Maus.neu.exe' \
-            /base 'C:\\windows\\Basis64.exe' \
-            /icon 'C:\\windows\\App.ico' \
-            /compress 0 /silent verbose
-          echo "Ahk2Exe rc=$?"
-          wineserver -w
+          echo "====== Test: cmd.exe ======"
+          timeout 30 xvfb-run -a wine cmd /c echo HALLO_AUS_CMD 2>&1 | tail -5
+          echo "cmd rc=$?"
+          echo "====== Test: Basis64 ======"
+          timeout 30 xvfb-run -a wine 'C:\\windows\\Basis64.exe' /ErrorStdOut 'C:\\windows\\MVSD-Maus.ahk' 2>&1 | tail -8
+          echo "basis rc=$?"
+          TMPD="/root/.wine/drive_c/users/root/Temp"
+          echo "====== compile mit Snapshot ======"
+          ( timeout 180 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
+              /in 'C:\\windows\\MVSD-Maus.ahk' \
+              /out 'Z:\\work\\MVSD-Maus.neu.exe' \
+              /base 'C:\\windows\\Basis64.exe' \
+              /icon 'C:\\windows\\App.ico' \
+              /compress 0 /silent verbose > /tmp/compile.log 2>&1
+            echo "RC=$?" >> /tmp/compile.log ) &
+          CPID=$!
+          for i in 1 2 3 4 5 6; do
+            sleep 10
+            echo "== t=$((i*10))s Prozesse =="
+            ps -eo pid,args --no-headers | grep -iE "Ahk2Exe|AutoHotkey|Basis64|cmd.exe" | grep -v grep | cut -c1-160 || true
+            echo "== Temp-Dateien =="
+            ls -la "$TMPD" 2>&1 | tail -8
+            kill -0 $CPID 2>/dev/null || break
+          done
+          wait $CPID 2>/dev/null || true
+          echo "====== COMPILER-LOG ======"
+          cat /tmp/compile.log
+          echo "====== Ziel im Temp? ======"
+          ls -la /work/*.neu.exe "$TMPD"/*.tmp 2>&1 | tail -10
           echo "====== RESULT ======"
           ls -la /work/MVSD-Maus.neu.exe 2>&1
           INNERSCRIPT
