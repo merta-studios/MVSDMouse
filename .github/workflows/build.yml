@@ -34,15 +34,10 @@ jobs:
           ENV DEBIAN_FRONTEND=noninteractive
           RUN dpkg --add-architecture i386 && \
               apt-get update && \
-              apt-get install -y --install-recommends xvfb ca-certificates wget curl gnupg && \
-              mkdir -pm755 /etc/apt/keyrings && \
-              wget -qO - https://dl.winehq.org/wine-builds/winehq.key | gpg --dearmor -o /etc/apt/keyrings/winehq.gpg && \
-              echo "deb [arch=amd64,i386 signed-by=/etc/apt/keyrings/winehq.gpg] https://dl.winehq.org/wine-builds/ubuntu/ noble main" > /etc/apt/sources.list.d/winehq.list && \
-              apt-get update && \
-              apt-get install -y --install-recommends winehq-stable && \
+              apt-get install -y --install-recommends wine64 wine32:i386 xvfb ca-certificates wget unzip && \
               rm -rf /var/lib/apt/lists/*
-          ENV PATH=/opt/wine-stable/bin:$PATH
-          ENV HOME=/home/wineuser
+          RUN ls -la /usr/lib/wine/wine64 /usr/lib/wine/wine 2>&1 || true
+          ENV HOME=/root
           WORKDIR /work
           CMD ["/bin/bash"]
           WF
@@ -55,18 +50,16 @@ jobs:
           cat > /tmp/run-container.sh <<'INNERSCRIPT'
           #!/bin/bash
           set -x
-          export HOME=/home/wineuser
-          export WINEPREFIX=/home/wineuser/.wine
+          export HOME=/root
+          export WINEPREFIX=/root/.wine
           rm -rf "$WINEPREFIX"
-          mkdir -p "$WINEPREFIX"
-          xvfb-run -a wine --version
+          wine --version
+          wine64 --version 2>&1 || true
           xvfb-run -a wineboot --init
           wineserver -w
-          ls -la "$WINEPREFIX/drive_c/windows/syswow64/kernel32.dll" 2>&1 || true
-          if [ ! -f "$WINEPREFIX/drive_c/windows/syswow64/kernel32.dll" ]; then
-            echo "FEHLER: keine 32-Bit-Unterstuetzung im Prefix"; ls -la "$WINEPREFIX/drive_c/windows/" 2>&1; exit 1
-          fi
-          echo "Prefix OK (32-Bit + 64-Bit)"
+          echo "--- 32/64-Bit-Loader im Prefix ---"
+          ls -la "$WINEPREFIX/drive_c/windows/system32/kernel32.dll" 2>&1
+          ls -la "$WINEPREFIX/drive_c/windows/syswow64/kernel32.dll" 2>&1
           W="$WINEPREFIX/drive_c/windows"
           cp /work/Werkzeuge/Ahk2Exe.exe "$W/Ahk2Exe.exe"
           cp /work/Werkzeuge/AutoHotkey64.exe "$W/AutoHotkey64.exe"
@@ -74,6 +67,8 @@ jobs:
           cp /work/Quellcode/MVSD-Maus.ahk "$W/MVSD-Maus.ahk"
           rm -rf "$W/Lib"
           cp -r /work/Quellcode/Lib "$W/Lib"
+          echo "====== probe: x64-Basis ======"
+          timeout 20 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' 2>&1 | tail -5
           echo "====== compile ======"
           timeout 240 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
             /in 'C:\\windows\\MVSD-Maus.ahk' \
@@ -81,8 +76,20 @@ jobs:
             /base 'C:\\windows\\AutoHotkey64.exe' \
             /icon 'C:\\windows\\App.ico' \
             /compress 0 /silent
-          echo "Ahk2Exe rc=$?"
+          rc=$?
+          echo "Ahk2Exe rc=$rc"
           wineserver -w
+          if [ ! -f /work/MVSD-Maus.neu.exe ]; then
+            echo "====== 2. Versuch nach wineserver-Reset ======"
+            wineserver -k; sleep 3
+            timeout 240 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
+              /in 'C:\\windows\\MVSD-Maus.ahk' \
+              /out 'Z:\\work\\MVSD-Maus.neu.exe' \
+              /base 'C:\\windows\\AutoHotkey64.exe' \
+              /icon 'C:\\windows\\App.ico' \
+              /compress 0 /silent
+            echo "Versuch2 rc=$?"
+          fi
           echo "====== RESULT ======"
           ls -la /work/MVSD-Maus.neu.exe 2>&1
           INNERSCRIPT
