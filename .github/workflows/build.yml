@@ -69,12 +69,24 @@ jobs:
           cp -r /work/Quellcode/Lib "$B/Lib"
           mkdir -p "$B/diag"
 
-          echo "====== Syntaxpruefung (/validate) ======"
-          for f in "C:\\build\\Lib\\Modus.ahk" "C:\\build\\Lib\\Design.ahk" "C:\\build\\Lib\\Emote.ahk" "C:\\build\\MVSD-Maus.ahk"; do
-            echo "--- $f ---"
-            timeout 90 xvfb-run -a wine 'C:\\build\\base\\AutoHotkey64.exe' /validate "$f" 2>&1 \
-              | grep -viE "x connection|XIO:|fixme:|err:ole|wine: " | head -20
-            echo "validate rc=${PIPESTATUS[0]}"
+          echo "====== /validate je Design-Funktion ======"
+          python3 - "$B" <<'SPLIT'
+          import sys, re, pathlib
+          b = pathlib.Path(sys.argv[1])
+          lines = (b / "Lib" / "Design.ahk").read_text(encoding="utf-8").split("\n")
+          starts = [(i+1, re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(", l).group(1))
+                    for i, l in enumerate(lines) if re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(", l)]
+          d = b / "diag"; d.mkdir(parents=True, exist_ok=True)
+          for n, (ln, name) in enumerate(starts):
+              endln = starts[n+1][0]-1 if n+1 < len(starts) else len(lines)
+              (d / ("v_%s.ahk" % name)).write_text("\n".join(lines[ln-1:endln]) + "\n", encoding="utf-8")
+          SPLIT
+          for f in "$B"/diag/v_*.ahk; do
+            nm=$(basename "$f")
+            timeout 40 xvfb-run -a wine 'C:\\build\\base\\AutoHotkey64.exe' /validate "C:\\build\\diag\\$nm" >/tmp/v.log 2>&1
+            rc=$?
+            if [ $rc -eq 0 ]; then echo "OK    $nm"
+            else echo "PROBLEM $nm (rc=$rc) :: $(grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -4 | tr '\n' ' ')"; fi
           done
 
           echo "====== Kompilieren ======"
