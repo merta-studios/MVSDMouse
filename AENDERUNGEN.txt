@@ -1,3 +1,22 @@
+MVSD MAUS 2.3.0
+===============
+
+Behoben: Nach dem ersten Start erschien eine Tray-Mitteilung, danach passierte
+nichts mehr - das Fenster kam nicht.
+- Ursache: Der Aufbau und das Anzeigen der Oberflaeche liefen ungeschuetzt.
+  Schlug ein Schritt fehl (z. B. Fenstergroesse, Render, Anzeige), endete der
+  Start ohne Meldung. Sichtbar blieb nur das Tray-Symbol.
+- Korrektur: Jeder Startschritt ist einzeln abgesichert. Die Anzeige wird
+  dreifach versucht (mit Groesse, ohne Groesse, erzwungen).
+- Neu: Kann die normale Oberflaeche nicht aufgebaut werden, erscheint ein
+  Notfallfenster mit Schaltflaechen fuer Protokolle und Aufraeumen. Damit ist das
+  Programm in jedem Fall bedienbar.
+- Neu: Tray-Menue "Fenster wiederherstellen" holt die Oberflaeche zurueck, auch
+  wenn sie aus dem Bildschirm gerutscht oder verdeckt ist.
+- Neu: Tray-Menue "Fehlerprotokoll anzeigen".
+- Startfehler werden mit Funktion und Zeilennummer in %TEMP%\MVSD-Fehler.log
+  und %TEMP%\MVSD-Start.log festgehalten.
+
 MVSD MAUS 2.2.9
 ===============
 

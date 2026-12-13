@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.9.0
+;@Ahk2Exe-SetVersion 2.3.0.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -32,7 +32,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.9"
+APP_VERSION := "2.3.0"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -66,6 +66,14 @@ LogUnhandledError(err, mode) {
         A_Temp "\MVSD-Start.log", "UTF-8")
     ; 1 = Fehler anzeigen und danach weiterlaufen lassen.
     return 1
+}
+
+; Protokolliert einen Startfehler an einer Stelle.
+LogStartError(where, err) {
+    try FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " STARTFEHLER " where ": "
+        . err.Message " (Zeile " err.Line ")`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
+    try FileAppend(FormatTime("HH:mm:ss") " FEHLER in " where ": " err.Message
+        . " (Zeile " err.Line ")`n", A_Temp "\MVSD-Start.log", "UTF-8")
 }
 
 StartStep(step) {
@@ -220,31 +228,66 @@ OnMessage(SHOW_MESSAGE, ShowPanelMessage)
 ; damit Tasten freigegeben werden und die Datei nicht gesperrt bleibt.
 OnMessage(SHUTDOWN_MESSAGE, ShutdownMessage)
 StartStep("Fenster aufbauen")
+panelOk := false
 try {
     CreatePanel()
+    panelOk := true
 } catch as err {
-    try FileAppend(FormatTime() " CreatePanel: " err.Message " (Zeile " err.Line ")`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
-    MsgBox("Die Oberfläche konnte nicht aufgebaut werden.`n`n" err.Message "`nZeile " err.Line
-        . "`n`nBitte den Inhalt von " A_Temp "\MVSD-Fehler.log melden.", "MVSD Maus", "Icon!")
-    ExitApp(1)
+    LogStartError("CreatePanel", err)
 }
+StartStep("Fenster aufgebaut: " panelOk)
+
 StartStep("Tray aufbauen")
 try CreateTray()
 catch as err
-    try FileAppend(FormatTime() " CreateTray: " err.Message " (Zeile " err.Line ")`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
+    LogStartError("CreateTray", err)
+
 try App.Toast := MvsdToast()
+
 StartStep("Laufzeit")
 if App.Module {
-    try {
-        StartRuntime()
-    } catch as err {
-        try FileAppend(FormatTime() " StartRuntime: " err.Message " (Zeile " err.Line ")`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
-    }
+    try StartRuntime()
+    catch as err
+        LogStartError("StartRuntime", err)
 }
-try Render()
+
+; Render darf nur laufen, wenn die Oberflaeche wirklich existiert.
+if panelOk {
+    try Render()
+    catch as err
+        LogStartError("Render", err)
+}
+
 StartStep("Oberflaeche anzeigen")
-if !background
-    try ShowPanel()
+if panelOk && !background {
+    shown := false
+    ; Drei Versuche: einmal mit Groesse, einmal ohne, einmal erzwungen.
+    Loop 3 {
+        try {
+            if (A_Index = 1)
+                ShowPanel()
+            else if (A_Index = 2)
+                App.Window.Show()
+            else {
+                App.Window.Show("AutoSize")
+                WinActivate("ahk_id " App.Window.Hwnd)
+            }
+            shown := true
+            break
+        } catch as err {
+            LogStartError("ShowPanel Versuch " A_Index, err)
+        }
+    }
+    StartStep("Anzeige: " (shown ? "ok" : "FEHLGESCHLAGEN"))
+    if !shown {
+        try ShowFallbackWindow("Die Oberfläche ließ sich nicht anzeigen.")
+        ExitApp()
+    }
+} else if !background {
+    ; Kein bedienbares Fenster: Notfallfenster statt stillem Hintergrundlauf.
+    StartStep("Notfallfenster")
+    try ShowFallbackWindow(panelOk ? "" : "Aufbau der Oberfläche fehlgeschlagen.")
+}
 StartStep("bereit")
 
 ; Sucht das Einstellungsfenster einer bereits laufenden Instanz. Der Titel
@@ -630,7 +673,9 @@ CreateTray() {
     A_TrayMenu.ClickCount := 2
     A_TrayMenu.Add("Modul deaktivieren und beenden", (*) => DisableModule())
     A_TrayMenu.Add()
+    A_TrayMenu.Add("Fenster wiederherstellen", RestoreWindow)
     A_TrayMenu.Add("Startprotokoll anzeigen …", ShowStartLog)
+    A_TrayMenu.Add("Fehlerprotokoll anzeigen …", ShowErrorLog)
     A_TrayMenu.Add("Zurücksetzen (Altlasten entfernen) …", EmergencyReset)
     A_TrayMenu.Add("Deinstallieren …", Uninstall)
 }
@@ -640,14 +685,38 @@ ShowPanel(*) {
     ; Öffnen der Einstellungen ist ebenfalls ein Fensterwechsel.
     if App.Mode.On
         StopMode("Einstellungen geöffnet")
-    App.Window.Show("w" Round(680 * App.UiScale) " h" Round(824 * App.UiScale))
-    WinRestore("ahk_id " App.Window.Hwnd)
-    WinActivate("ahk_id " App.Window.Hwnd)
-    Render()
+    if !App.Window {
+        LogStartError("ShowPanel", Error("Oberflaeche wurde nicht aufgebaut"))
+        return false
+    }
+    ; Schrittweise: Faellt ein Schritt aus, wird der naechste trotzdem versucht.
+    shown := false
+    try {
+        App.Window.Show("w" Round(680 * App.UiScale) " h" Round(824 * App.UiScale))
+        shown := true
+    } catch as err {
+        LogStartError("ShowPanel Groesse", err)
+        try {
+            App.Window.Show()
+            shown := true
+        } catch as err2 {
+            LogStartError("ShowPanel ohne Groesse", err2)
+        }
+    }
+    if !shown
+        return false
+    try WinRestore("ahk_id " App.Window.Hwnd)
+    try WinActivate("ahk_id " App.Window.Hwnd)
+    try Render()
+    return true
 }
 
 ShowPanelMessage(wParam, lParam, msg, hwnd) {
-    ShowPanel()
+    ; Wird von einer zweiten Instanz ausgeloest, um das Fenster zu zeigen.
+    ; Ein Fehler hier darf den Prozess nicht beenden.
+    try ShowPanel()
+    catch as err
+        LogStartError("ShowPanelMessage", err)
     return 0
 }
 
@@ -776,6 +845,65 @@ ActivateModule() {
         MsgBox("Das Modul konnte nicht aktiviert werden. Es bleibt ausgeschaltet.`n`n" err.Message, "MVSD Maus", "Icon!")
         Render()
     }
+}
+
+; Holt das Fenster zurueck - auch wenn es aus dem Bildschirm gerutscht oder
+; hinter anderen Fenstern versteckt ist. Aus dem Tray heraus erreichbar, damit
+; man nie ohne Oberflaeche dasteht.
+RestoreWindow(*) {
+    global App
+    if !App.Window {
+        ShowFallbackWindow("Die Oberfläche existiert nicht.")
+        return
+    }
+    try {
+        if DllCall("IsIconic", "Ptr", App.Window.Hwnd)
+            WinRestore("ahk_id " App.Window.Hwnd)
+    }
+    ; Auf den sichtbaren Bereich zurueckholen.
+    try WinMove(120, 80, , , "ahk_id " App.Window.Hwnd)
+    try App.Window.Show()
+    try WinActivate("ahk_id " App.Window.Hwnd)
+    try Render()
+}
+
+; Notfallfenster: einfache, garantiert funktionierende Oberflaeche.
+; Wird angezeigt, wenn die normale Oberflaeche nicht aufgebaut werden kann.
+; Damit ist das Programm in jedem Fall bedienbar - vorher blieb nur das
+; Tray-Symbol, und ein haengendes Programm liess sich nicht mehr retten.
+ShowFallbackWindow(reason := "") {
+    global App, APP_TITLE
+    text := "Die normale Oberfläche konnte nicht aufgebaut werden."
+    if (reason != "")
+        text .= "`n`nUrsache: " reason
+    text .= "`n`nMit den Schaltflächen unten lässt sich das Programm wieder in einen"
+        . " sauberen Zustand bringen."
+    g := Gui("+AlwaysOnTop", "MVSD Maus " APP_VERSION " – Notfallmodus")
+    g.SetFont("s10", "Segoe UI")
+    g.MarginX := 18
+    g.MarginY := 16
+    g.AddText("w420", text)
+    g.AddText("w420 y+10 c6B7280", "Protokolle: " A_Temp "\MVSD-Start.log und MVSD-Fehler.log")
+    btnLog := g.AddButton("w200 h32 y+12", "Startprotokoll anzeigen")
+    btnLog.OnEvent("Click", ShowStartLog)
+    btnErr := g.AddButton("w200 h32 x+12 yp", "Fehlerprotokoll anzeigen")
+    btnErr.OnEvent("Click", ShowErrorLog)
+    btnKill := g.AddButton("w200 h32 y+10", "Alte Prozesse beenden")
+    btnKill.OnEvent("Click", (*) => EmergencyReset())
+    btnEnd := g.AddButton("w200 h32 x+12 yp", "Beenden")
+    btnEnd.OnEvent("Click", (*) => ExitApp())
+    g.Show("w460")
+    return g
+}
+
+; Zeigt das Fehlerprotokoll.
+ShowErrorLog(*) {
+    path := A_Temp "\MVSD-Fehler.log"
+    text := ""
+    try text := FileRead(path, "UTF-8")
+    if (text = "")
+        text := "Keine Fehler protokolliert (" path ")."
+    MsgBox(text "`n`nDatei: " path, "MVSD Maus – Fehlerprotokoll", "Iconi")
 }
 
 ; Zeigt das Startprotokoll - praktisch, wenn unklar ist, wo der Start haengt.
