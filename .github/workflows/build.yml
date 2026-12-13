@@ -29,19 +29,13 @@ jobs:
           {
             docker version
             cat > /tmp/Dockerfile.mvsd <<'WF'
-          FROM ubuntu:26.04
+          FROM ubuntu:20.04
           ENV DEBIAN_FRONTEND=noninteractive
-          RUN apt-get update && \
-              apt-get install -y --install-recommends xvfb ca-certificates wget curl gnupg && \
-              mkdir -pm755 /etc/apt/keyrings && \
-              wget -qO - https://dl.winehq.org/wine-builds/winehq.key | gpg --dearmor -o /etc/apt/keyrings/winehq.gpg && \
-              echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/winehq.gpg] https://dl.winehq.org/wine-builds/ubuntu/ resolute main" > /etc/apt/sources.list.d/winehq.list && \
-              apt-get update && \
-              apt-get install -y --install-recommends winehq-stable && \
+          RUN apt-get update && dpkg --add-architecture i386 && \
+              apt-get install -y --install-recommends wine wine32:i386 xvfb ca-certificates wget unzip && \
               rm -rf /var/lib/apt/lists/*
-          ENV PATH=/opt/wine-stable/bin:$PATH
           RUN useradd --create-home --uid 10000 wineuser
-          USER wineuser
+          ENV WINEARCH=win32
           ENV HOME=/home/wineuser
           WORKDIR /work
           CMD ["/bin/bash"]
@@ -54,33 +48,31 @@ jobs:
           set -ux
           cat > /tmp/run-container.sh <<'INNERSCRIPT'
           #!/bin/bash
-          set -ux
+          set -euxo pipefail
+          mkdir -p /home/wineuser
           export HOME=/home/wineuser
-          rm -rf /home/wineuser/.wine
+          export WINEARCH=win32
+          export WINEPREFIX=/home/wineuser/.wine32
+          rm -rf "$WINEPREFIX"
           xvfb-run -a wine --version
           xvfb-run -a wineboot --init || true
-          mkdir -p /home/wineuser/.wine/drive_c/windows
-          cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
-          cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
-          cp /work/Quellcode/App.ico /home/wineuser/.wine/drive_c/windows/App.ico
-          cp /work/Quellcode/MVSD-Maus.ahk /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk
-          cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
-          echo "====== WINE VERSIONS ======"
-          wine --version
-          echo "====== NOTEPAD (64-Bit-Builtin) ======"
-          timeout 12 xvfb-run -a wine notepad.exe 2>&1 | tail -20
-          echo "notepad rc: $?"
-          echo "====== AUTOHOTKEY64 (64-Bit GUI) ======"
-          timeout 12 xvfb-run -a wine AutoHotkey64.exe 2>&1 | tail -20
-          echo "ahk64rc: $?"
-          echo "====== AHK2EXE (32-Bit GUI, silent) ======"
-          timeout 60 xvfb-run -a wine --no-mono Ahk2Exe.exe \
-            /in /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk \
+          mkdir -p "$WINEPREFIX/drive_c/windows"
+          cp /work/Werkzeuge/Ahk2Exe.exe "$WINEPREFIX/drive_c/windows/Ahk2Exe.exe"
+          cp /work/Werkzeuge/AutoHotkey64.exe "$WINEPREFIX/drive_c/windows/AutoHotkey64.exe"
+          cp /work/Quellcode/App.ico "$WINEPREFIX/drive_c/windows/App.ico"
+          cp /work/Quellcode/MVSD-Maus.ahk "$WINEPREFIX/drive_c/windows/MVSD-Maus.ahk"
+          rm -rf "$WINEPREFIX/drive_c/windows/Lib"
+          cp -r /work/Quellcode/Lib "$WINEPREFIX/drive_c/windows/Lib"
+          chown -R wineuser:wineuser /home/wineuser
+          echo "====== probe: wine AutoHotkey64.exe (x64, erwartet fehlgeschlagen unter 32-Bit-Prefix) ======"
+          timeout 8 xvfb-run -a wine AutoHotkey64.exe 2>&1 | tail -10 || true
+          echo "====== compile: Ahk2Exe.exe (x86 GUI) ======"
+          timeout 120 xvfb-run -a wine --no-mono Ahk2Exe.exe \
+            /in "$WINEPREFIX/drive_c/windows/MVSD-Maus.ahk" \
             /out /work/MVSD-Maus.neu.exe \
-            /base /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe \
-            /icon /home/wineuser/.wine/drive_c/windows/App.ico \
-            /compress 0 /silent 2>&1 | tail -40
-          echo "ahk2exe rc: $?"
+            /base "$WINEPREFIX/drive_c/windows/AutoHotkey64.exe" \
+            /icon "$WINEPREFIX/drive_c/windows/App.ico" \
+            /compress 0 /silent 2>&1 | tail -40 || true
           echo "====== RESULT ======"
           ls -la /work
           INNERSCRIPT
