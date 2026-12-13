@@ -1,3 +1,18 @@
+MVSD MAUS 2.2.2
+===============
+
+- Ursache dafuer gefunden, dass das Fenster auch nach dem Update weiter „v2.1“
+  zeigte: Bei aktivem Modul sprang das Programm schon beim Start auf die alte
+  installierte Kopie in %LOCALAPPDATA% und beendete sich selbst. Der Austausch
+  beim Aktivieren wurde dadurch nie erreicht.
+- Jetzt wird beim Start zuerst geprueft, welche Fassung installiert ist, und die
+  aeltere Kopie ersetzt, bevor die Oberflaeche startet.
+- Laeuft noch eine andere Fassung im Hintergrund, bietet das Programm an, sie
+  regulaer zu beenden (Tasten werden dabei freigegeben) und selbst zu uebernehmen.
+- 2.2.1: installierte Kopie wird nach Versionsvergleich ersetzt; Schutz, wenn die
+  installierte Kopie neuer ist; Fenstersuche nicht mehr an die Version im Titel
+  gebunden; Versionsnummer nur noch an einer Stelle im Code.
+
 MVSD MAUS 2.2.1
 ===============
 
