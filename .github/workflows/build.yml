@@ -70,25 +70,18 @@ jobs:
           cp /work/Werkzeuge/AutoHotkey64.exe "$W/AutoHotkey64.exe"
           D="$W/diag"; mkdir -p "$D"
 
-          echo "====== A: Mini-Skript mit nur #Requires ======"
-          printf '#Requires AutoHotkey v2.0\nFileAppend("A-ok`n", "C:\\\\windows\\\\diag\\\\a.log")\nExitApp(0)\n' > "$D/a.ahk"
-          timeout 30 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' /ErrorStdOut 'C:\\windows\\diag\\a.ahk' 2>&1 | tail -6
-          echo "--- a.log ---"; cat "$D/a.log" 2>&1
+          for lib in Modus Design Emote; do
+            echo "====== Einzeln: $lib ======"
+            printf '#Requires AutoHotkey v2.0\n#Include C:\\\\windows\\\\Lib\\\\%s.ahk\nFileAppend("ok-%s`n", "C:\\\\windows\\\\diag\\\\%s.log")\nExitApp(0)\n' "$lib" "$lib" "$lib" > "$W/diag/e_$lib.ahk"
+            cat "$W/diag/e_$lib.ahk"
+            timeout 40 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' /ErrorStdOut "C:\\windows\\diag\\e_$lib.ahk" 2>&1 | tail -8
+            echo "--- $lib.log ---"; cat "$W/diag/$lib.log" 2>&1
+            echo "--- Lib-Syntaxpruefung mit /validate ---"
+          done
 
-          echo "====== B: Mini + Lib-Einbindungen ======"
-          awk 'BEGIN{print "#Requires AutoHotkey v2.0"}' > "$D/b.ahk"
-          sed -n '/^#Include/p' "$W/MVSD-Maus.ahk" >> "$D/b.ahk"
-          printf 'FileAppend("B-ok`n", "C:\\\\windows\\\\diag\\\\b.log")\nExitApp(0)\n' >> "$D/b.ahk"
-          cat "$D/b.ahk"
-          sed -i 's|Lib\\|C:\\windows\\Lib\\|' "$D/b.ahk" 2>/dev/null || true
-          cat "$D/b.ahk"
-          timeout 40 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' /ErrorStdOut 'C:\\windows\\diag\\b.ahk' 2>&1 | tail -10
-          echo "--- b.log ---"; cat "$D/b.log" 2>&1
-
-          echo "====== C: echtes Skript mit /iLib ======"
-          timeout 60 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' /iLib 'C:\\windows\\diag\\lib.tmp' /ErrorStdOut 'C:\\windows\\MVSD-Maus.ahk' 2>&1 | tail -12
+          echo "====== Gesamtdatei mit /ErrorStdOut, aber ohne GUI-Pfad ======"
+          timeout 40 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' /ErrorStdOut 'C:\\windows\\MVSD-Maus.ahk' 2>&1 | tail -10
           echo "--- Startprotokoll ---"; cat /root/.wine/drive_c/users/root/Temp/mvsd-start.log 2>&1
-          echo "--- lib.tmp ---"; cat "$D/lib.tmp" 2>&1 | head -5
 
           echo "====== Temp-Verzeichnis ======"
           ls -la /root/.wine/drive_c/users/root/Temp 2>&1 | tail -8
