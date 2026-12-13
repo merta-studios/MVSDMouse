@@ -30,7 +30,7 @@ SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
 4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
 5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
-6. Im Fenster muss v2.3.1 stehen.
+6. Im Fenster muss v2.4.0 stehen.
 
 Ab 2.2.2 wird die alte installierte Kopie schon beim Start automatisch ersetzt.
 Läuft noch die alte Fassung im Hintergrund, fragt das Programm, ob es sie beenden
