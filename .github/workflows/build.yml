@@ -155,6 +155,19 @@ jobs:
         run: |
           sha256sum -c SHA256SUMS.txt
 
+      - name: EXE und Prüfsummen in den Branch übernehmen
+        run: |
+          set -euxo pipefail
+          git config user.name "CI"
+          git config user.email "ci@noreply.local"
+          if git diff --quiet -- MVSD-Maus.exe SHA256SUMS.txt; then
+            echo "Keine Änderung an EXE oder Prüfsummen."
+            exit 0
+          fi
+          git add MVSD-Maus.exe SHA256SUMS.txt
+          git commit -m "CI: MVSD-Maus.exe 2.2.0.0 gebaut [skip ci]"
+          git push origin "HEAD:${{ github.ref_name }}"
+
       - name: Debug-Log auf Orphan-Branch (nur bei Fehler)
         if: failure()
         run: |
