@@ -1,3 +1,22 @@
+MVSD MAUS 2.3.1
+===============
+
+Behoben: Der Tray-Hinweis "alte Fassung beendet und die neue ersetzt" erschien,
+das Fenster oeffnete sich aber nicht.
+- Ursache: Die Oberflaeche wurde erst als letzter Schritt angezeigt. Brach
+  irgendein Schritt davor ab, blieb das Fenster unsichtbar.
+- Korrektur: Das Fenster wird jetzt SOFORT nach dem Aufbau angezeigt - vor
+  Render, Tray und Laufzeit. Danach wird es nur noch nach vorn geholt.
+- Der DPI-Aufruf ganz am Anfang ist abgesichert: Fehlt eine Windows-Funktion,
+  fuehrt das nicht mehr zum stillen Abbruch.
+
+Neu: Sichtbare Startspur
+- Waehrend des Starts zeigt ein Tooltip nahe der Maus den aktuellen Schritt
+  ("Argumente gelesen", "Fenster aufgebaut: 1", "Fenster angezeigt", ...).
+- Bei einem Absturz bleibt der Tooltip stehen. Damit ist sofort sichtbar, wo der
+  Start endet - ohne in Dateien zu suchen.
+- Das Startprotokoll wird nicht mehr geloescht, sondern fortgeschrieben.
+
 MVSD MAUS 2.3.0
 ===============
 

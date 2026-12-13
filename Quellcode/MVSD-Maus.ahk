@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.3.0.0
+;@Ahk2Exe-SetVersion 2.3.1.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -22,7 +22,7 @@
 ; logische Koordinaten, waehrend PixelGetColor physische Pixel liefert - die
 ; Erkennung sucht dann neben dem Fenster. Das muss vor dem ersten Fenster
 ; geschehen und wird deshalb hier ganz oben gesetzt.
-MvsdDpi.Enable()
+try MvsdDpi.Enable()
 
 ; Unbehandelte Fehler nicht nur anzeigen, sondern auch protokollieren.
 ; Sonst verschwindet ein Startfehler lautlos und niemand weiss, warum.
@@ -32,7 +32,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.3.0"
+APP_VERSION := "2.3.1"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -51,12 +51,8 @@ STARTMENU_LINK := A_Programs "\MVSD Maus.lnk"
 ; sonst wartet der Compiler auf eine Bestätigung, die niemand geben kann.
 ; Startprotokoll: zeigt, ob und wie weit der Start kommt. Wird bei jedem Start
 ; neu geschrieben, damit ein haengender Start nachvollziehbar bleibt.
-try {
-    if FileExist(STARTLOG)
-        FileDelete(STARTLOG)
-    FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " Start " APP_VERSION
-        . " | AHK " A_AhkVersion " | Argumente: " DllCall("GetCommandLine", "Str") "`n", STARTLOG, "UTF-8")
-}
+try FileAppend("`n===== " FormatTime("yyyy-MM-dd HH:mm:ss") " Start " APP_VERSION
+    . " | AHK " A_AhkVersion " | Argumente: " DllCall("GetCommandLine", "Str") " =====`n", STARTLOG, "UTF-8")
 ; Wird bei jedem unbehandelten Fehler aufgerufen: protokollieren und Anzeige.
 LogUnhandledError(err, mode) {
     try FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " FEHLER: " err.Message
@@ -76,8 +72,16 @@ LogStartError(where, err) {
         . " (Zeile " err.Line ")`n", A_Temp "\MVSD-Start.log", "UTF-8")
 }
 
+; Schreibt den Startschritt ins Protokoll UND zeigt ihn als Tooltip nahe der
+; Maus. Der Tooltip bleibt bei einem Absturz auf dem Bildschirm stehen - damit
+; ist sofort sichtbar, an welcher Stelle der Start endet. Das Startprotokoll
+; wird bei jedem Start neu geschrieben.
 StartStep(step) {
     try FileAppend(FormatTime("HH:mm:ss") " " step "`n", A_Temp "\MVSD-Start.log", "UTF-8")
+    try {
+        MouseGetPos(&mx, &my)
+        ToolTip("MVSD " APP_VERSION " startet...`n" step, mx + 24, my + 24, 20)
+    }
 }
 
 try FileAppend(A_AhkVersion " | " DllCall("GetCommandLine", "Str") "`n", A_Temp "\mvsd-start.log")
@@ -237,6 +241,23 @@ try {
 }
 StartStep("Fenster aufgebaut: " panelOk)
 
+; Das Fenster SOFORT anzeigen - vor Render, Tray und Laufzeit.
+; Vorher lief die Anzeige als letzter Schritt: brach irgendein Schritt davor ab,
+; blieb das Fenster unsichtbar und es sah aus, als starte das Programm nicht.
+if panelOk && !background {
+    try {
+        App.Window.Show("w" Round(680 * App.UiScale) " h" Round(824 * App.UiScale))
+        StartStep("Fenster angezeigt")
+    } catch as err {
+        LogStartError("fruehe Anzeige", err)
+        try {
+            App.Window.Show()
+            StartStep("Fenster angezeigt (ohne Groesse)")
+        } catch as err2
+            LogStartError("fruehe Anzeige ohne Groesse", err2)
+    }
+}
+
 StartStep("Tray aufbauen")
 try CreateTray()
 catch as err
@@ -258,37 +279,23 @@ if panelOk {
         LogStartError("Render", err)
 }
 
-StartStep("Oberflaeche anzeigen")
+StartStep("Oberflaeche nach vorn holen")
 if panelOk && !background {
-    shown := false
-    ; Drei Versuche: einmal mit Groesse, einmal ohne, einmal erzwungen.
-    Loop 3 {
-        try {
-            if (A_Index = 1)
-                ShowPanel()
-            else if (A_Index = 2)
-                App.Window.Show()
-            else {
-                App.Window.Show("AutoSize")
-                WinActivate("ahk_id " App.Window.Hwnd)
-            }
-            shown := true
-            break
-        } catch as err {
-            LogStartError("ShowPanel Versuch " A_Index, err)
-        }
-    }
-    StartStep("Anzeige: " (shown ? "ok" : "FEHLGESCHLAGEN"))
-    if !shown {
-        try ShowFallbackWindow("Die Oberfläche ließ sich nicht anzeigen.")
-        ExitApp()
-    }
+    try {
+        if DllCall("IsIconic", "Ptr", App.Window.Hwnd)
+            WinRestore("ahk_id " App.Window.Hwnd)
+        WinMove(120, 80, , , "ahk_id " App.Window.Hwnd)
+        WinActivate("ahk_id " App.Window.Hwnd)
+        StartStep("Fenster im Vordergrund")
+    } catch as err
+        LogStartError("Fenster nach vorn", err)
 } else if !background {
     ; Kein bedienbares Fenster: Notfallfenster statt stillem Hintergrundlauf.
     StartStep("Notfallfenster")
     try ShowFallbackWindow(panelOk ? "" : "Aufbau der Oberfläche fehlgeschlagen.")
 }
 StartStep("bereit")
+try ToolTip(, , , 20)
 
 ; Sucht das Einstellungsfenster einer bereits laufenden Instanz. Der Titel
 ; enthaelt die Version, deshalb wird nach dem stabilen Teil gesucht: sonst
@@ -1543,14 +1550,20 @@ Cleanup(reason, code) {
 ; Windows-Version nur einer davon greift.
 class MvsdDpi {
     static Enable() {
-        ; -4 = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
-        if DllCall("SetProcessDpiAwarenessContext", "Ptr", -4, "Int")
-            return true
-        ; 2 = PROCESS_PER_MONITOR_DPI_AWARE (Windows 8.1+)
-        if DllCall("Shcore\SetProcessDpiAwareness", "Int", 2, "Int") = 0
-            return true
-        ; Fallback fuer aeltere Systeme.
-        return DllCall("SetProcessDPIAware", "Int")
+        ; Jeder Aufruf einzeln abgesichert: Fehlt eine Funktion im System, wirft
+        ; DllCall eine Ausnahme. Das darf den Start nicht verhindern.
+        try {
+            ; -4 = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+            if DllCall("SetProcessDpiAwarenessContext", "Ptr", -4, "Int")
+                return true
+        }
+        try {
+            ; 2 = PROCESS_PER_MONITOR_DPI_AWARE (Windows 8.1+)
+            if DllCall("Shcore\SetProcessDpiAwareness", "Int", 2, "Int") = 0
+                return true
+        }
+        try return DllCall("SetProcessDPIAware", "Int")
+        return false
     }
 
     ; Laeuft das Programm erhoeht (Administrator)? Dann kann es keine Eingaben
