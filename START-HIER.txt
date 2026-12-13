@@ -20,16 +20,26 @@ Die Einstellungsoberfläche wurde um eine Karte „Automatisches Emote beim Sieg
 erweitert (Modul-Schalter + vier Slots).
 Die Oberfläche bleibt ansonsten unverändert.
 
-SO AKTUALISIERST DU VON VERSION 2.1
-----------------------------------
+SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
+-------------------------------------------
 1. Das BISHERIGE Programm öffnen.
 2. Dort „Modul deaktivieren und beenden“ wählen.
    Nur das Fenster schließen oder den Not-Aus drücken reicht für das Update
-   NICHT: Sonst kann die neue EXE wieder die alte installierte Kopie öffnen.
+   NICHT: Solange die alte Fassung als installierte Kopie im Hintergrund läuft,
+   blockiert sie den Wechsel.
 3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
 4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
 5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
-6. Im Fenster muss v2.2 stehen.
+6. Im Fenster muss v2.2.1 stehen.
+
+Ab 2.2.1 wird die alte installierte Kopie beim Aktivieren automatisch ersetzt.
+Liegt dort eine neuere Fassung als die geöffnete, bricht das Programm die
+Aktivierung mit einem Hinweis ab, statt unbemerkt die falsche Version zu starten.
+
+Wenn das Fenster weiterhin v2.1 zeigt, hilft dieser Weg:
+Programm über „Modul deaktivieren und beenden“ schließen, dann im Explorer
+%LOCALAPPDATA%\MVSD-Maus öffnen, die Datei MVSD-Maus.exe löschen und die neue
+EXE erneut starten und aktivieren.
 
 Nicht deinstallieren, wenn du deine gespeicherte Umschalttaste behalten willst.
 Die Aktivierung ersetzt die ausgeschaltete alte Installation und behält die

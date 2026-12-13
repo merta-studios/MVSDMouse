@@ -32,7 +32,7 @@ CreatePanel() {
     g.AddText(UiOptions("x88 y61 w440 h22 BackgroundTrans"), "Weniger Tasten. Mehr Kontrolle.")
     AddRoundedPanel(g, 589, 32, 63, 27, "EAF2F0", 10)
     g.SetFont(UiFont("s9 w600 c337365"), "Segoe UI")
-    g.AddText(UiOptions("x589 y36 w63 h20 Center BackgroundTrans"), "v2.2")
+    g.AddText(UiOptions("x589 y36 w63 h20 Center BackgroundTrans"), "v" APP_VERSION)
     g.AddText(UiOptions("x28 y96 w624 h1 BackgroundE2E8F0"))
 
     ; Modulstatus ist bewusst vom Spielmodus getrennt.
