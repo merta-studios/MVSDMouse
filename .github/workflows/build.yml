@@ -8,96 +8,83 @@ on:
 permissions:
   contents: write
 
-# 2.2: Ahk2Exe (32-Bit-GUI) hängt beim Kompilieren auf GitHub-Hosted-Windows-Runners.
-# Stattdessen: Linux-Runner + WineHQ 11.0 (WoW64, 32-Bit-Apps in 64-Bit-Präfix) + xvfb.
+# 2.2: Ahk2Exe (32-Bit-GUI-Compiler) lässt sich auf Windows-Runners nicht
+# zuverlässig im CI ausführen. Stattdessen Linux-Runner + Docker mit
+# Wine (64-Bit-Präfix, 32-Bit-Unterstützung) + xvfb. Rezept in Anlehnung an
+# rest-ahk (zvecr/rest-ahk): wineboot --init, dann Ahk2Exe im Prefix.
 
 jobs:
   build:
-    name: EXE bauen (Linux + Wine)
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
+    name: EXE bauen (Linux + Wine im Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
 
     steps:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: WineHQ 11.0 (resolute) installieren
+      - name: Docker-Image vorbereiten (Wine 32-Bit)
         run: |
           set -euxo pipefail
-          {
-            sudo apt-get remove -y wine wine32 wine64 || true
-            sudo apt-get update
-            sudo mkdir -pm755 /etc/apt/keyrings
-            wget -qO - https://dl.winehq.org/wine-builds/winehq.key | sudo gpg --dearmor -o /etc/apt/keyrings/winehq.gpg
-            echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/winehq.gpg] https://dl.winehq.org/wine-builds/ubuntu/ resolute main" | sudo tee /etc/apt/sources.list.d/winehq.list
-            sudo apt-get update
-            sudo apt-get install -y --install-recommends winehq-stable
-            export PATH=/opt/wine-stable/bin:$PATH
-            wine --version
-          } 2>&1 | tee build-output.log
+          docker build -t mvsd-wine - <<'WF'
+          FROM ubuntu:24.04
+          ENV DEBIAN_FRONTEND=noninteractive
+          RUN apt-get update && dpkg --add-architecture i386 && \
+              apt-get install -y --install-recommends wine wine32:i386 xvfb ca-certificates wget && \
+              rm -rf /var/lib/apt/lists/*
+          RUN useradd --create-home --uid 10000 wineuser
+          USER wineuser
+          ENV HOME=/home/wineuser
+          WORKDIR /work
+          CMD ["/bin/bash"]
+          WF
 
-      - name: Wine initialisieren (wine --version + wineboot --init)
+      - name: Wine bootstrappen + Ahk2Exe kompilieren
         run: |
           set -euxo pipefail
-          export PATH=/opt/wine-stable/bin:$PATH
-          xvfb-run -a wine --version 2>&1 | tee build-output.log
-          xvfb-run -a wineboot --init 2>&1 | tee -a build-output.log || true
-
-      - name: Wine-Layout prüfen (Debug)
-        run: |
-          set -euxo pipefail
-          {
-            echo "=== /opt/wine-stable/bin ==="
-            ls -la /opt/wine-stable/bin || true
-            which wine wine64 wineserver winecfg || true
-            wineserver --version || true
-          } 2>&1 | tee -a build-output.log
-
-      - name: Kompiliere mit Ahk2Exe
-        run: |
-          set -uxo pipefail
-          export PATH=/opt/wine-stable/bin:$PATH
-          PREFIX_DIR="$HOME/.wine"
-          mkdir -p "$PREFIX_DIR/drive_c/windows" "$PREFIX_DIR/drive_c/Program Files"
-          cp "$GITHUB_WORKSPACE/Werkzeuge/Ahk2Exe.exe" "$PREFIX_DIR/drive_c/windows/Ahk2Exe.exe"
-          cp "$GITHUB_WORKSPACE/Werkzeuge/AutoHotkey64.exe" "$PREFIX_DIR/drive_c/windows/AutoHotkey64.exe"
-          chmod +x "$PREFIX_DIR/drive_c/windows/Ahk2Exe.exe"
-          cp "$GITHUB_WORKSPACE/Quellcode/App.ico" "$PREFIX_DIR/drive_c/windows/App.ico"
-          cp "$GITHUB_WORKSPACE/Quellcode/MVSD-Maus.ahk" "$PREFIX_DIR/drive_c/windows/MVSD-Maus.ahk"
-          rm -rf "$PREFIX_DIR/drive_c/windows/Lib"
-          cp -r "$GITHUB_WORKSPACE/Quellcode/Lib" "$PREFIX_DIR/drive_c/windows/Lib"
-          {
-            echo "=== workspace ==="
-            ls -la .
-            ls -la "$PREFIX_DIR/drive_c/windows" || true
-            echo "=== probe: wine notepad (10s timeout) ==="
-            timeout -k 5 10 xvfb-run -a wine notepad.exe; echo "notepad rc: $?"
-            echo "=== probe: wine regedit (5s timeout) ==="
-            timeout -k 5 5 xvfb-run -a wine regedit; echo "regedit rc: $?"
-            echo "=== wine --no-mono Ahk2Exe.exe ==="
-            xvfb-run -a wine --no-mono Ahk2Exe.exe \
-              /in "$PREFIX_DIR/drive_c/windows/MVSD-Maus.ahk" \
-              /out "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" \
-              /base "$PREFIX_DIR/drive_c/windows/AutoHotkey64.exe" \
-              /icon "$PREFIX_DIR/drive_c/windows/App.ico" \
-              /compress 0 /silent
-            echo "wine exit code: $?"
-            echo "=== workspace after ==="
-            ls -la . || true
-          } 2>&1 | tee -a build-output.log
-          test -f "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe"
-          mv "$GITHUB_WORKSPACE/MVSD-Maus.neu.exe" "$GITHUB_WORKSPACE/MVSD-Maus.exe"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" \
+            --user root \
+            mvsd-wine \
+            bash -c '
+              set -euxo pipefail
+              mkdir -p /home/wineuser && chown -R wineuser:wineuser /home/wineuser
+              su -s /bin/bash wineuser -c "
+                export HOME=/home/wineuser
+                xvfb-run -a wine --version
+                xvfb-run -a wineboot --init
+                mkdir -p /home/wineuser/.wine/drive_c/windows
+              "
+              # tool stacks unter /home/wineuser/.wine/drive_c/windows
+              # Ahk2Exe.exe wird im Prefix abgelegt (rest-ahk-Rezept)
+              cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
+              cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
+              cp /work/Quellcode/App.ico /home/wineuser/.wine/drive_c/windows/App.ico
+              cp /work/Quellcode/MVSD-Maus.ahk /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk
+              rm -rf /home/wineuser/.wine/drive_c/windows/Lib
+              cp -r /work/Quellcode/Lib /home/wineuser/.wine/drive_c/windows/Lib
+              chown -R wineuser:wineuser /home/wineuser
+              su -s /bin/bash wineuser -c "
+                export HOME=/home/wineuser
+                xvfb-run -a wine --no-mono Ahk2Exe.exe \
+                  /in /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk \
+                  /out /work/MVSD-Maus.neu.exe \
+                  /base /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe \
+                  /icon /home/wineuser/.wine/drive_c/windows/App.ico \
+                  /compress 0 /silent
+              "
+              ls -la /home/wineuser/.wine/drive_c/windows || true
+            ' 2>&1 | tee build-output.log
 
       - name: EXE prüfen
         run: |
           python3 - <<'PY'
           import sys
-          data = open("MVSD-Maus.exe","rb").read()
+          data = open("MVSD-Maus.neu.exe","rb").read()
           if len(data) < 1_000_000:
               print("FAIL: EXE zu klein", len(data), file=sys.stderr); sys.exit(1)
           def contains(text):
-              needle = text.encode("utf-16-le")
-              return needle in data
+              return text.encode("utf-16-le") in data
           ok = True
           for needle in ["2.2.0.0", "AUTOMATISCHES EMOTE"]:
               if not contains(needle):
@@ -106,6 +93,12 @@ jobs:
               sys.exit(1)
           print("OK:", len(data), "Byte, Version 2.2.0.0, Emote-Modul")
           PY
+
+      - name: Neuen EXE übernehmen
+        run: |
+          set -euxo pipefail
+          mv "MVSD-Maus.neu.exe" "MVSD-Maus.exe"
+          ls -la
 
       - name: SHA256-Prüfsumme
         run: |
