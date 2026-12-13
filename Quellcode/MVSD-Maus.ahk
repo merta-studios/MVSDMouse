@@ -12,6 +12,12 @@
 ; Vollständiger, lesbarer Anwendungscode. Keine Verschleierung, kein Netzwerk,
 ; kein Spielspeicherzugriff, keine Roblox-Logdateien, keine Anti-Cheat-Umgehung.
 
+; Ahk2Exe startet das Skript beim Kompilieren mit /iLib, um Bibliotheksfunktionen
+; zu finden. Ohne diese Zeile erschiene dort die Hinweismeldung und der Compiler
+; würde auf die Bestätigung warten.
+if HasArgument("/iLib")
+    ExitApp(0)
+
 Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
