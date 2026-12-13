@@ -24,10 +24,12 @@ SETTINGS := INSTALL_DIR "\Einstellungen.ini"
 STARTUP_LINK := A_Startup "\MVSD Maus.lnk"
 STARTMENU_LINK := A_Programs "\MVSD Maus.lnk"
 
-; Ahk2Exe startet das Skript beim Kompilieren mit /iLib, um Bibliotheksfunktionen
-; zu finden. Ohne diese Zeile erschiene dort die Hinweismeldung und der Compiler
-; würde auf die Bestätigung warten.
-if HasArgument("/iLib")
+; Ahk2Exe startet das Skript beim Kompilieren einmal mit /iLib, um benutzte
+; Bibliotheksfunktionen zu ermitteln. Dieser Lauf darf keine Oberfläche zeigen,
+; sonst wartet der Compiler auf eine Bestätigung, die niemand geben kann.
+; /iLib wird von AutoHotkey selbst ausgewertet und steht deshalb nicht in A_Args;
+; die Kommandozeile enthält es aber.
+if InStr(DllCall("GetCommandLine", "Str"), "/iLib")
     ExitApp(0)
 
 background := HasArgument("--background")
