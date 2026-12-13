@@ -8,10 +8,11 @@ on:
 permissions:
   contents: write
 
-# 2.2: Ahk2Exe (32-Bit-GUI-Compiler) lässt sich auf Windows-Runners nicht
-# zuverlässig im CI ausführen. Stattdessen Linux-Runner + Docker mit
-# Wine (64-Bit-Präfix, 32-Bit-Unterstützung) + xvfb. Rezept in Anlehnung an
-# rest-ahk (zvecr/rest-ahk): wineboot --init, dann Ahk2Exe im Prefix.
+# 2.2: Ahk2Exe (32-Bit-GUI-Compiler) läuft auf Windows-Runnern im CI nicht
+# zuverlässig. Stattdessen Linux-Runner + Docker: Ubuntu 26.04 mit WineHQ
+# stable (11.0, WoW64 -- ein 64-Bit-Praefix führt x86- und x64-PEs aus) +
+# xvfb. Ablauf: wineboot --init, Toolchain in den Prefix kopieren, Ahk2Exe
+# mit Windows-Pfaden (C:\windows, Z:\work) aufrufen.
 
 jobs:
   build:
@@ -23,20 +24,23 @@ jobs:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: Docker-Image vorbereiten (Wine 32-Bit)
+      - name: Docker-Image vorbereiten (Wine 11.0, 64-Bit-Praefix)
         run: |
           set -euxo pipefail
           {
             docker version
             cat > /tmp/Dockerfile.mvsd <<'WF'
-          FROM ubuntu:20.04
+          FROM ubuntu:26.04
           ENV DEBIAN_FRONTEND=noninteractive
-          RUN dpkg --add-architecture i386 && \
+          RUN apt-get update && \
+              apt-get install -y --install-recommends xvfb ca-certificates wget curl gnupg && \
+              mkdir -pm755 /etc/apt/keyrings && \
+              wget -qO - https://dl.winehq.org/wine-builds/winehq.key | gpg --dearmor -o /etc/apt/keyrings/winehq.gpg && \
+              echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/winehq.gpg] https://dl.winehq.org/wine-builds/ubuntu/ resolute main" > /etc/apt/sources.list.d/winehq.list && \
               apt-get update && \
-              apt-get install -y --install-recommends wine wine32:i386 xvfb ca-certificates wget unzip && \
+              apt-get install -y --install-recommends winehq-stable && \
               rm -rf /var/lib/apt/lists/*
-          RUN useradd --create-home --uid 10000 wineuser
-          ENV WINEARCH=win32
+          ENV PATH=/opt/wine-stable/bin:$PATH
           ENV HOME=/home/wineuser
           WORKDIR /work
           CMD ["/bin/bash"]
@@ -50,24 +54,21 @@ jobs:
           cat > /tmp/run-container.sh <<'INNERSCRIPT'
           #!/bin/bash
           set -euxo pipefail
-          mkdir -p /home/wineuser
           export HOME=/home/wineuser
-          export WINEARCH=win32
-          export WINEPREFIX=/home/wineuser/.wine32
-          rm -rf "$WINEPREFIX"
+          rm -rf /home/wineuser/.wine
           xvfb-run -a wine --version
           xvfb-run -a wineboot --init || true
-          mkdir -p "$WINEPREFIX/drive_c/windows"
-          cp /work/Werkzeuge/Ahk2Exe.exe "$WINEPREFIX/drive_c/windows/Ahk2Exe.exe"
-          cp /work/Werkzeuge/AutoHotkey64.exe "$WINEPREFIX/drive_c/windows/AutoHotkey64.exe"
-          cp /work/Quellcode/App.ico "$WINEPREFIX/drive_c/windows/App.ico"
-          cp /work/Quellcode/MVSD-Maus.ahk "$WINEPREFIX/drive_c/windows/MVSD-Maus.ahk"
-          rm -rf "$WINEPREFIX/drive_c/windows/Lib"
-          cp -r /work/Quellcode/Lib "$WINEPREFIX/drive_c/windows/Lib"
-          echo "====== probe: wine AutoHotkey64.exe (x64, erwartet fehlgeschlagen unter 32-Bit-Prefix) ======"
-          timeout 8 xvfb-run -a wine AutoHotkey64.exe 2>&1 | tail -10 || true
+          mkdir -p /home/wineuser/.wine/drive_c/windows
+          cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
+          cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
+          cp /work/Quellcode/App.ico /home/wineuser/.wine/drive_c/windows/App.ico
+          cp /work/Quellcode/MVSD-Maus.ahk /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk
+          rm -rf /home/wineuser/.wine/drive_c/windows/Lib
+          cp -r /work/Quellcode/Lib /home/wineuser/.wine/drive_c/windows/Lib
+          echo "====== probe: wine AutoHotkey64.exe (x64) ======"
+          timeout 8 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' 2>&1 | tail -10 || true
           echo "====== compile: Ahk2Exe.exe (x86 GUI) ======"
-          timeout 120 xvfb-run -a wine Ahk2Exe.exe \
+          timeout 120 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
             /in "C:\\windows\\MVSD-Maus.ahk" \
             /out "Z:\\work\\MVSD-Maus.neu.exe" \
             /base "C:\\windows\\AutoHotkey64.exe" \
