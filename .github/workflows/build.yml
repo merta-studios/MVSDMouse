@@ -68,10 +68,10 @@ jobs:
           timeout 8 xvfb-run -a wine AutoHotkey64.exe 2>&1 | tail -10 || true
           echo "====== compile: Ahk2Exe.exe (x86 GUI) ======"
           timeout 120 xvfb-run -a wine Ahk2Exe.exe \
-            /in "$WINEPREFIX/drive_c/windows/MVSD-Maus.ahk" \
-            /out /work/MVSD-Maus.neu.exe \
-            /base "$WINEPREFIX/drive_c/windows/AutoHotkey64.exe" \
-            /icon "$WINEPREFIX/drive_c/windows/App.ico" \
+            /in "C:\\windows\\MVSD-Maus.ahk" \
+            /out "Z:\\work\\MVSD-Maus.neu.exe" \
+            /base "C:\\windows\\AutoHotkey64.exe" \
+            /icon "C:\\windows\\App.ico" \
             /compress 0 /silent 2>&1 | tail -40 || true
           echo "====== RESULT ======"
           ls -la /work
