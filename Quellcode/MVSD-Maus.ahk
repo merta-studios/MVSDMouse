@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.8.0
+;@Ahk2Exe-SetVersion 2.2.9.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -24,11 +24,15 @@
 ; geschehen und wird deshalb hier ganz oben gesetzt.
 MvsdDpi.Enable()
 
+; Unbehandelte Fehler nicht nur anzeigen, sondern auch protokollieren.
+; Sonst verschwindet ein Startfehler lautlos und niemand weiss, warum.
+OnError(LogUnhandledError)
+
 Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.8"
+APP_VERSION := "2.2.9"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -53,6 +57,17 @@ try {
     FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " Start " APP_VERSION
         . " | AHK " A_AhkVersion " | Argumente: " DllCall("GetCommandLine", "Str") "`n", STARTLOG, "UTF-8")
 }
+; Wird bei jedem unbehandelten Fehler aufgerufen: protokollieren und Anzeige.
+LogUnhandledError(err, mode) {
+    try FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " FEHLER: " err.Message
+        . " | " err.What " | Zeile " err.Line " | " err.File "`n",
+        A_Temp "\MVSD-Fehler.log", "UTF-8")
+    try FileAppend(FormatTime("HH:mm:ss") " ABBRUCH: " err.Message " (Zeile " err.Line ")`n",
+        A_Temp "\MVSD-Start.log", "UTF-8")
+    ; 1 = Fehler anzeigen und danach weiterlaufen lassen.
+    return 1
+}
+
 StartStep(step) {
     try FileAppend(FormatTime("HH:mm:ss") " " step "`n", A_Temp "\MVSD-Start.log", "UTF-8")
 }
@@ -144,20 +159,46 @@ if !App.Mutex {
     ExitApp(1)
 }
 if mutexError = 183 {
-    ; Es laeuft bereits eine Instanz. Das ist der kritische Fall: Blockiert die
-    ; alte Fassung den Wechsel, kommt der Benutzer nicht mehr an die neue.
+    ; Es laeuft bereits eine Instanz. Entscheidend: Diese Instanz darf den
+    ; Start NICHT verhindern. Frueher beendete sich die neue Fassung hier still -
+    ; bei einer haengenden Altfassung sah das aus, als starte das Programm gar
+    ; nicht mehr.
+    StartStep("Andere Instanz gefunden - wird uebernommen")
     other := FindRunningPanel()
-    if other && IsForeignInstance(other) && !background {
-        HandleForeignInstance(other)
+    pids := OtherInstancePids()
+
+    if !pids.Length() && !other {
+        ; Kein Prozess und kein Fenster: Der Mutex gehoert einem beendeten
+        ; Prozess. Der Sperre kann gefahrlos weiterverwendet werden.
+        StartStep("Mutex ohne Besitzer - fahre fort")
         DllCall("CloseHandle", "Ptr", App.Mutex)
-        ExitApp()
+        App.Mutex := 0
+    } else {
+        ; Alte Instanzen beenden, damit nur eine laeuft und die Tasten nicht
+        ; doppelt belegt sind. Die Tasten werden dabei freigegeben.
+        if other {
+            try DllCall("PostMessageW", "Ptr", other, "UInt", SHUTDOWN_MESSAGE, "UPtr", 0, "Ptr", 0)
+            Sleep(400)
+        }
+        killed := 0
+        for pid in pids {
+            try {
+                ProcessClose(pid)
+                killed++
+            }
+        }
+        if killed
+            Sleep(500)
+        StartStep("Alte Instanzen beendet: " killed)
+        DllCall("CloseHandle", "Ptr", App.Mutex)
+        App.Mutex := 0
+        ; Sperre neu anfordern - jetzt ohne Besitzer.
+        App.Mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\MVSDMaus_v2_OneInstance", "Ptr")
+        if !App.Mutex {
+            MsgBox("MVSD Maus konnte nicht gestartet werden.", "MVSD Maus", "Icon!")
+            ExitApp(1)
+        }
     }
-    if !background && other {
-        ; Gleiche Fassung: Fenster nach vorn holen.
-        DllCall("PostMessageW", "Ptr", other, "UInt", SHOW_MESSAGE, "UPtr", 0, "Ptr", 0)
-    }
-    DllCall("CloseHandle", "Ptr", App.Mutex)
-    ExitApp()
 }
 
 ; Erst wenn keine andere Instanz mehr laeuft, wird die installierte Kopie
@@ -214,6 +255,12 @@ FindRunningPanel() {
     ; Eine haengende Altfassung hat oft gar kein sichtbares Fenster mehr,
     ; waehrend die neue Fassung eines haette. Ausserdem ist der Titel je nach
     ; Fassung anders aufgebaut ("MVSD Maus 2.1 ...").
+    ; WICHTIG: Ohne DetectHiddenWindows findet WinGetList nur sichtbare
+    ; Fenster. Eine haengende Altfassung im Hintergrund hat oft gar kein
+    ; sichtbares Fenster - sie wurde dadurch nicht gefunden und die neue
+    ; Fassung beendete sich still. Genau das war der Grund, warum das Programm
+    ; scheinbar gar nicht startete.
+    DetectHiddenWindows(true)
     ids := WinGetList("ahk_class AutoHotkeyGUI")
     result := 0
     for id in ids {
@@ -309,6 +356,27 @@ RepairBlockingInstall() {
     ; Hinweis an den Benutzer - ohne Dialog, der den Start blockieren koennte.
     try TrayTip("MVSD Maus " APP_VERSION, "Die alte Fassung " oldVersion " wurde beendet und ersetzt.")
     return true
+}
+
+; Liefert die Prozess-IDs aller ANDEREN laufenden MVSD-Maus-Prozesse.
+; Verlaesslicher als die Fenstersuche: eine haengende Instanz kann ein
+; unsichtbares Fenster haben oder gar keines mehr.
+OtherInstancePids() {
+    pidSelf := DllCall("GetCurrentProcessId")
+    pids := []
+    try {
+        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
+            if (proc.ProcessId != pidSelf)
+                pids.Push(proc.ProcessId)
+        }
+    } catch {
+        ; WMI nicht verfuegbar: Fenstersuche als Ersatz.
+        id := FindRunningPanel()
+        if id {
+            try pids.Push(WinGetPID("ahk_id " id))
+        }
+    }
+    return pids
 }
 
 ; Notfall-Aufraeumen (Aufruf: MVSD-Maus.exe --panic).
