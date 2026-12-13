@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.4.0
+;@Ahk2Exe-SetVersion 2.2.5.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -28,10 +28,13 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.4"
+APP_VERSION := "2.2.5"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
+; Eigene Nachricht: "Instanz sauber beenden". Wird von einer neueren Fassung
+; gesendet, wenn eine alte Instanz den Wechsel blockiert.
+SHUTDOWN_MESSAGE := 0x8002
 INSTALL_DIR := EnvGet("LOCALAPPDATA") "\MVSD-Maus"
 INSTALLED_EXE := INSTALL_DIR "\MVSD-Maus.exe"
 SETTINGS := INSTALL_DIR "\Einstellungen.ini"
@@ -98,6 +101,15 @@ if background && !App.Module {
     ExitApp()
 }
 
+; Automatische Reparatur bei blockierender Altinstallation.
+; Laeuft bewusst VOR dem Instanz-Lock: Eine alte Fassung kann die Datei
+; %LOCALAPPDATA%\MVSD-Maus\MVSD-Maus.exe belegen und sich nicht mehr bedienen
+; lassen (Fenster laesst sich nicht mehr oeffnen). Dann wird sie beendet und
+; durch diese Fassung ersetzt, ohne dass der Benutzer etwas tun muss.
+if A_IsCompiled && !IsInstalledCopy() {
+    try RepairBlockingInstall()
+}
+
 App.Mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\MVSDMaus_v2_OneInstance", "Ptr")
 mutexError := A_LastError
 if !App.Mutex {
@@ -105,29 +117,17 @@ if !App.Mutex {
     ExitApp(1)
 }
 if mutexError = 183 {
-    ; Es laeuft bereits eine Instanz. Ist das eine andere Fassung (z. B. das
-    ; alte 2.1 im Hintergrund), wird sie regulaer beendet, damit diese Fassung
-    ; uebernehmen kann. Sonst wuerde die alte Version den Wechsel blockieren.
+    ; Es laeuft bereits eine Instanz. Das ist der kritische Fall: Blockiert die
+    ; alte Fassung den Wechsel, kommt der Benutzer nicht mehr an die neue.
     other := FindRunningPanel()
     if other && IsForeignInstance(other) && !background {
-        if MsgBox("Es läuft noch MVSD Maus " GetWindowVersion(other) " im Hintergrund."
-            . "`n`nBeenden und diese Fassung (" APP_VERSION ") starten?", "MVSD Maus", "YesNo Icon? Default1") = "Yes" {
-            if CloseForeignInstance(other) {
-                Sleep(600)
-                DllCall("CloseHandle", "Ptr", App.Mutex)
-                try Run('"' A_ScriptFullPath '" --open')
-                ExitApp()
-            }
-            MsgBox("Die alte Instanz konnte nicht beendet werden. Bitte im Task-Manager den Prozess MVSD-Maus.exe beenden und erneut starten.", "MVSD Maus", "Icon!")
-        }
+        HandleForeignInstance(other)
         DllCall("CloseHandle", "Ptr", App.Mutex)
         ExitApp()
     }
-    if !background {
-        hwnd := other
-        if hwnd {
-            DllCall("PostMessageW", "Ptr", hwnd, "UInt", SHOW_MESSAGE, "UPtr", 0, "Ptr", 0)
-        }
+    if !background && other {
+        ; Gleiche Fassung: Fenster nach vorn holen.
+        DllCall("PostMessageW", "Ptr", other, "UInt", SHOW_MESSAGE, "UPtr", 0, "Ptr", 0)
     }
     DllCall("CloseHandle", "Ptr", App.Mutex)
     ExitApp()
@@ -148,6 +148,9 @@ if A_IsCompiled && !IsInstalledCopy() {
 
 OnExit(Cleanup)
 OnMessage(SHOW_MESSAGE, ShowPanelMessage)
+; Eine neuere Fassung moechte diesen Prozess uebernehmen. Sauber beenden,
+; damit Tasten freigegeben werden und die Datei nicht gesperrt bleibt.
+OnMessage(SHUTDOWN_MESSAGE, ShutdownMessage)
 CreatePanel()
 CreateTray()
 App.Toast := MvsdToast()
@@ -161,15 +164,24 @@ if !background
 ; enthaelt die Version, deshalb wird nach dem stabilen Teil gesucht: sonst
 ; findet eine 2.2 die noch laufende 2.1 nicht und beendet sich still.
 FindRunningPanel() {
-    DetectHiddenWindows(true)
-    SetTitleMatchMode(2)
-    titles := ["MVSD Maus – Einstellungen", "MVSD Maus 2.2 – Einstellungen", "MVSD Maus 2.1 – Einstellungen"]
-    for title in titles {
-        hwnd := WinExist(title " ahk_class AutoHotkeyGUI")
-        if hwnd
-            return hwnd
+    ; Alle Fenster der Klasse durchgehen, nicht nur die erste Fundstelle:
+    ; Eine haengende Altfassung hat oft gar kein sichtbares Fenster mehr,
+    ; waehrend die neue Fassung eines haette. Ausserdem ist der Titel je nach
+    ; Fassung anders aufgebaut ("MVSD Maus 2.1 ...").
+    ids := WinGetList("ahk_class AutoHotkeyGUI")
+    result := 0
+    for id in ids {
+        try title := WinGetTitle("ahk_id " id)
+        catch
+            continue
+        if InStr(title, "MVSD Maus") {
+            result := id
+            ; Ein Fenster mit Versionsangabe im Titel bevorzugen.
+            if GetWindowVersion(id) != ""
+                return id
+        }
     }
-    return 0
+    return result
 }
 
 ; Beim Wechsel von 2.1 auf 2.2 liegt im Installationsordner noch die alte EXE.
@@ -198,6 +210,115 @@ SyncInstalledCopy() {
     catch
         return "fehler"
     return "ersetzt"
+}
+
+; Repariert eine blockierende Altinstallation ohne Zutun des Benutzers.
+; Ablauf: laufende Altprozesse sauber beenden, installierte Kopie ersetzen,
+; Einstellungen und Autostart auf den aktuellen Stand bringen.
+; Laeuft vor dem Instanz-Lock, weil eine haengende Altfassung sonst alles blockiert.
+RepairBlockingInstall() {
+    global INSTALLED_EXE, INSTALL_DIR, STARTUP_LINK
+    if !FileExist(INSTALLED_EXE)
+        return false
+    ; Nur eingreifen, wenn die installierte Kopie wirklich aelter ist.
+    try {
+        oldVersion := FileGetVersion(INSTALLED_EXE)
+        newVersion := FileGetVersion(A_ScriptFullPath)
+    } catch {
+        return false
+    }
+    if (!oldVersion || !newVersion || CompareVersion(newVersion, oldVersion) <= 0)
+        return false
+
+    ; Laufende Prozesse der installierten Kopie beenden. Nur die eigenen:
+    ; Pfad muss auf INSTALLED_EXE zeigen.
+    TerminateByPath(INSTALLED_EXE, 2500)
+
+    ; Jetzt ist die Datei frei und kann ersetzt werden.
+    Loop 12 {
+        TryDelete(INSTALLED_EXE)
+        if !FileExist(INSTALLED_EXE)
+            break
+        Sleep(250)
+    }
+    try {
+        FileCopy(A_ScriptFullPath, INSTALLED_EXE, true)
+    } catch {
+        return false
+    }
+    ; Einstellungen bleiben erhalten; Autostart-Verknuespfung neu setzen, damit
+    ; sie auf die ersetzte Datei zeigt.
+    try {
+        if FileExist(STARTUP_LINK) {
+            FileCreateShortcut(INSTALLED_EXE, STARTUP_LINK, INSTALL_DIR, "--background",
+                "MVSD Maus – Hintergrundmodul", INSTALLED_EXE)
+        }
+    }
+
+    ; Hinweis an den Benutzer - ohne Dialog, der den Start blockieren koennte.
+    try TrayTip("MVSD Maus " APP_VERSION, "Die alte Fassung " oldVersion " wurde beendet und ersetzt.")
+    return true
+}
+
+; Beendet alle Prozesse, deren Dateipfad exakt dem angegebenen entspricht.
+; Roblox und fremde Programme bleiben unberuehrt.
+TerminateByPath(path, waitMs := 2000) {
+    target := StrLower(path)
+    try {
+        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
+            exePath := ""
+            try exePath := proc.ExecutablePath
+            if (exePath && StrLower(exePath) = target) {
+                try ProcessClose(proc.ProcessId)
+            }
+        }
+    } catch {
+        ; WMI nicht verfuegbar: ueber den Prozessnamen gehen.
+        try {
+            Loop 20 {
+                if !ProcessExist("MVSD-Maus.exe")
+                    break
+                try ProcessClose("MVSD-Maus.exe")
+                Sleep(150)
+            }
+        }
+    }
+    ; Kurz warten, bis Windows die Dateisperre freigegeben hat.
+    deadline := A_TickCount + waitMs
+    while (A_TickCount < deadline) {
+        if !IsFileLocked(path)
+            break
+        Sleep 120
+    }
+}
+
+; Prueft, ob eine Datei noch von einem Prozess belegt ist.
+IsFileLocked(path) {
+    try {
+        f := FileOpen(path, "a", "UTF-8")
+        if f {
+            f.Close()
+            return false
+        }
+    } catch {
+        return true
+    }
+    return false
+}
+
+; Uebernahme regulaer regeln, wenn eine andere Fassung laeuft.
+HandleForeignInstance(hwnd) {
+    otherVersion := GetWindowVersion(hwnd)
+    if MsgBox("Es läuft noch MVSD Maus " otherVersion "."
+        . "`n`nDiese Fassung (" APP_VERSION ") kann sie beenden und übernehmen."
+        . "`n`nJetzt beenden und " APP_VERSION " starten?", "MVSD Maus", "YesNo Icon? Default1") != "Yes"
+        return
+    if CloseForeignInstance(hwnd) {
+        Sleep(600)
+        try Run('"' A_ScriptFullPath '" --open')
+        return
+    }
+    MsgBox("Die alte Instanz reagiert nicht. Bitte im Task-Manager den Prozess MVSD-Maus.exe beenden und diese Fassung erneut starten.", "MVSD Maus", "Icon!")
 }
 
 ; Ist das gefundene Fenster eine andere Fassung als diese laufende EXE?
@@ -341,6 +462,7 @@ CreateTray() {
     A_TrayMenu.ClickCount := 2
     A_TrayMenu.Add("Modul deaktivieren und beenden", (*) => DisableModule())
     A_TrayMenu.Add()
+    A_TrayMenu.Add("Zurücksetzen (Altlasten entfernen) …", EmergencyReset)
     A_TrayMenu.Add("Deinstallieren …", Uninstall)
 }
 
@@ -358,6 +480,35 @@ ShowPanel(*) {
 ShowPanelMessage(wParam, lParam, msg, hwnd) {
     ShowPanel()
     return 0
+}
+
+; Wird von einer neueren Fassung aufgerufen: Eingaben freigeben und beenden.
+ShutdownMessage(wParam, lParam, msg, hwnd) {
+    global App
+    App.ShuttingDown := true
+    try StopRuntime()
+    try StopMode("Übernahme durch neuere Fassung", false)
+    ExitApp()
+    return 0
+}
+
+; Not-Aus zum Wiederherstellen: beendet ALLE laufenden MVSD-Maus-Prozesse
+; und entfernt Autostart, damit das Programm danach wieder normal startet.
+; Wird ueber die Tray-Nachricht einer neu gestarteten Fassung ausgeloest und
+; kommt ohne bedienbares Fenster der alten Fassung aus.
+EmergencyRelease() {
+    global STARTUP_LINK
+    ; Erst die eigene Instanz sauber herunterfahren (Tasten freigeben).
+    try StopRuntime()
+    TryDelete(STARTUP_LINK)
+    ; Danach alle uebrigen MVSD-Maus-Prozesse beenden.
+    try {
+        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
+            if (proc.ProcessId = DllCall("GetCurrentProcessId"))
+                continue
+            try ProcessClose(proc.ProcessId)
+        }
+    }
 }
 
 ClosePanel(*) {
@@ -456,6 +607,48 @@ ActivateModule() {
         MsgBox("Das Modul konnte nicht aktiviert werden. Es bleibt ausgeschaltet.`n`n" err.Message, "MVSD Maus", "Icon!")
         Render()
     }
+}
+
+; Rettung, wenn eine alte Fassung das Programm blockiert: beendet alle
+; MVSD-Maus-Prozesse, entfernt Autostart und die installierte Kopie.
+; Einstellungen bleiben erhalten. Danach startet das Programm neu.
+EmergencyReset(*) {
+    global INSTALLED_EXE, STARTUP_LINK
+    if MsgBox("MVSD Maus vollständig zurücksetzen?`n`n"
+        . "Beendet ALLE laufenden MVSD-Maus-Prozesse (auch eine hängende alte Fassung), "
+        . "entfernt die installierte Kopie und den Autostart.`n`n"
+        . "Deine Einstellungen bleiben erhalten. Roblox und andere Dateien werden nicht angefasst.`n`n"
+        . "Danach ist das Programm wieder startbar.", "MVSD Maus zurücksetzen", "YesNo Icon? Default2") != "Yes"
+        return
+    ; Erst die eigenen Tasten freigeben, dann alle Prozesse beenden.
+    try StopRuntime()
+    TryDelete(STARTUP_LINK)
+    pidSelf := DllCall("GetCurrentProcessId")
+    killed := 0
+    try {
+        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
+            if (proc.ProcessId = pidSelf)
+                continue
+            try {
+                ProcessClose(proc.ProcessId)
+                killed++
+            }
+        }
+    }
+    Sleep(400)
+    ; Installierte Kopie entfernen - ein Neustart richtet sie frisch ein.
+    Loop 10 {
+        TryDelete(INSTALLED_EXE)
+        if !FileExist(INSTALLED_EXE)
+            break
+        Sleep(200)
+    }
+    try WriteSetting("ModuleActive", "0")
+    MsgBox("Zurückgesetzt. Beendete Prozesse: " killed "."
+        . (FileExist(INSTALLED_EXE) ? "`n`nHinweis: Die installierte Kopie konnte nicht entfernt werden. Bitte das Programm als Administrator starten und erneut zurücksetzen." : "")
+        . "`n`nDas Programm startet jetzt neu.", "MVSD Maus", "Iconi")
+    try Run('"' A_ScriptFullPath '" --open')
+    ExitApp()
 }
 
 DisableModule(*) {

@@ -1,3 +1,23 @@
+MVSD MAUS 2.2.5
+===============
+
+Behoben: Nach dem Aktivieren liess sich das Programm nicht mehr oeffnen, und
+die neue Fassung startete nur die kaputte alte.
+- Ursache: Eine laufende Altfassung belegte die installierte Kopie und liess
+  sich nicht mehr bedienen (Fenster kam nicht zurueck). Die neue Fassung
+  konnte sie deshalb weder ersetzen noch beenden.
+- Neu: Beim Start wird die installierte Kopie geprueft, BEVOR der Instanz-Lock
+  greift. Ist sie aelter, werden die zugehoerigen Prozesse beendet, die Datei
+  ersetzt und der Autostart neu gesetzt - ohne Zutun des Benutzers.
+- Neu: Laeuft eine andere Fassung, wird sie ueber eine eigene Nachricht sauber
+  heruntergefahren (Tasten werden freigegeben) statt nur geschlossen.
+- Neu: Tray-Menue "Zuruecksetzen (Altlasten entfernen)" - beendet alle
+  MVSD-Maus-Prozesse, entfernt Autostart und installierte Kopie. Einstellungen
+  bleiben erhalten. Damit ist das Programm auch aus einem haengenden Zustand
+  wieder startbar.
+- Die Fenstersuche findet jetzt auch versteckte Fenster und beliebige
+  Versionsstaende im Titel.
+
 MVSD MAUS 2.2.4
 ===============
 
