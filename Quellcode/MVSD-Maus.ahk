@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.3.1.0
+;@Ahk2Exe-SetVersion 2.4.0.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -32,7 +32,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.3.1"
+APP_VERSION := "2.4.0"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -76,11 +76,52 @@ LogStartError(where, err) {
 ; Maus. Der Tooltip bleibt bei einem Absturz auf dem Bildschirm stehen - damit
 ; ist sofort sichtbar, an welcher Stelle der Start endet. Das Startprotokoll
 ; wird bei jedem Start neu geschrieben.
+; Notausgang: Wird der Instanz-Block nicht innerhalb von 4 Sekunden fertig,
+; wird er abgebrochen und der Start laeuft weiter. Stillstand ist schlimmer als
+; eine zweite Instanz.
+WatchMutexTimeout() {
+    global App
+    try FileAppend(FormatTime("HH:mm:ss") " ZEITUEBERSCHREITUNG im Instanz-Block - fahre fort`n",
+        A_Temp "\MVSD-Start.log", "UTF-8")
+    try CloseStartTrace()
+    if App.Mutex {
+        try DllCall("CloseHandle", "Ptr", App.Mutex)
+        App.Mutex := 0
+    }
+    ; Sperre neu anfordern und ohne weitere Pruefung starten.
+    App.Mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\MVSDMaus_v2_OneInstance", "Ptr")
+    SetTimer(WatchMutexTimeout, 0)
+    ContinueStartup()
+}
+
+; Schliesst das Startfenster.
+CloseStartTrace() {
+    global STARTTRACE_GUI
+    try {
+        if IsSet(STARTTRACE_GUI) && STARTTRACE_GUI {
+            STARTTRACE_GUI.Destroy()
+            STARTTRACE_GUI := 0
+        }
+    }
+}
+
 StartStep(step) {
     try FileAppend(FormatTime("HH:mm:ss") " " step "`n", A_Temp "\MVSD-Start.log", "UTF-8")
+    global STARTTRACE_GUI, STARTTRACE_TEXT
     try {
-        MouseGetPos(&mx, &my)
-        ToolTip("MVSD " APP_VERSION " startet...`n" step, mx + 24, my + 24, 20)
+        if !IsSet(STARTTRACE_GUI) || !STARTTRACE_GUI {
+            STARTTRACE_GUI := Gui("+AlwaysOnTop -SysMenu", "MVSD " APP_VERSION " – Start")
+            STARTTRACE_GUI.MarginX := 14
+            STARTTRACE_GUI.MarginY := 10
+            STARTTRACE_GUI.SetFont("s9", "Segoe UI")
+            STARTTRACE_GUI.AddText("w320", "Startvorgang – schließt sich am Ende selbst.")
+            STARTTRACE_TEXT := STARTTRACE_GUI.AddText("w320 h60", step)
+            STARTTRACE_GUI.Show("w350 AutoSize")
+        } else {
+            STARTTRACE_TEXT.Text := step
+        }
+    } catch {
+        ; Wenn selbst das scheitert, bleibt das Protokoll in der Datei.
     }
 }
 
@@ -176,8 +217,18 @@ if mutexError = 183 {
     ; bei einer haengenden Altfassung sah das aus, als starte das Programm gar
     ; nicht mehr.
     StartStep("Andere Instanz gefunden - wird uebernommen")
-    other := FindRunningPanel()
-    pids := OtherInstancePids()
+    ; Fail-Safe: Der ganze Block laeuft unter Zeitaufsicht. Vorher konnte er
+    ; haengen bleiben (die Startspur blieb bei "wird uebernommen" stehen) und
+    ; das Programm war weder sichtbar noch bedienbar.
+    SetTimer(WatchMutexTimeout, -4000)
+    other := 0
+    pids := []
+    try other := FindRunningPanel()
+    catch as err
+        LogStartError("FindRunningPanel", err)
+    try pids := OtherInstancePids()
+    catch as err
+        LogStartError("OtherInstancePids", err)
 
     if !pids.Length() && !other {
         ; Kein Prozess und kein Fenster: Der Mutex gehoert einem beendeten
@@ -211,6 +262,8 @@ if mutexError = 183 {
             ExitApp(1)
         }
     }
+    ; Zeitaufsicht wieder abschalten - der Block ist durch.
+    SetTimer(WatchMutexTimeout, 0)
 }
 
 ; Erst wenn keine andere Instanz mehr laeuft, wird die installierte Kopie
@@ -231,6 +284,14 @@ OnMessage(SHOW_MESSAGE, ShowPanelMessage)
 ; Eine neuere Fassung moechte diesen Prozess uebernehmen. Sauber beenden,
 ; damit Tasten freigegeben werden und die Datei nicht gesperrt bleibt.
 OnMessage(SHUTDOWN_MESSAGE, ShutdownMessage)
+; Ab hier laeuft der Start in einer Funktion, damit die Zeitaufsicht
+; (WatchMutexTimeout) ihn notfalls vom Instanz-Block aus weiterfuehren kann.
+ContinueStartup()
+
+ContinueStartup() {
+global App, background
+if !App.Mutex
+    App.Mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\MVSDMaus_v2_OneInstance", "Ptr")
 StartStep("Fenster aufbauen")
 panelOk := false
 try {
@@ -295,7 +356,8 @@ if panelOk && !background {
     try ShowFallbackWindow(panelOk ? "" : "Aufbau der Oberfläche fehlgeschlagen.")
 }
 StartStep("bereit")
-try ToolTip(, , , 20)
+try CloseStartTrace()
+}
 
 ; Sucht das Einstellungsfenster einer bereits laufenden Instanz. Der Titel
 ; enthaelt die Version, deshalb wird nach dem stabilen Teil gesucht: sonst
@@ -409,18 +471,34 @@ RepairBlockingInstall() {
 }
 
 ; Liefert die Prozess-IDs aller ANDEREN laufenden MVSD-Maus-Prozesse.
-; Verlaesslicher als die Fenstersuche: eine haengende Instanz kann ein
-; unsichtbares Fenster haben oder gar keines mehr.
+;
+; Wichtig: Frueher lief das ueber WMI (ComObjGet("winmgmts:")). Das kann den
+; Aufrufer blockieren - WMI startet bei Bedarf einen Dienst und wartet darauf.
+; Genau daran blieb der Start haengen. Diese Fassung nutzt die native
+; Toolhelp-API: sie antwortet sofort, ohne Dienst, ohne COM.
 OtherInstancePids() {
-    pidSelf := DllCall("GetCurrentProcessId")
+    pidSelf := DllCall("GetCurrentProcessId", "UInt")
     pids := []
+    ownName := "MVSD-Maus.exe"
     try {
-        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
-            if (proc.ProcessId != pidSelf)
-                pids.Push(proc.ProcessId)
+        entry := Buffer(A_PtrSize = 8 ? 568 : 556, 0)
+        snap := DllCall("CreateToolhelp32Snapshot", "UInt", 0x2, "UInt", 0, "Ptr")
+        if (snap = -1 || !snap)
+            return pids
+        NumPut("UInt", entry.Size, entry, 0)
+        if DllCall("Process32FirstW", "Ptr", snap, "Ptr", entry) {
+            Loop {
+                name := StrGet(entry.Ptr + 44, 260, "UTF-16")
+                pid := NumGet(entry, 8, "UInt")
+                if (pid && pid != pidSelf && StrLower(name) = StrLower(ownName))
+                    pids.Push(pid)
+                if !DllCall("Process32NextW", "Ptr", snap, "Ptr", entry)
+                    break
+            }
         }
+        DllCall("CloseHandle", "Ptr", snap)
     } catch {
-        ; WMI nicht verfuegbar: Fenstersuche als Ersatz.
+        ; Faellt die Aufzaehlung aus, wird ueber das Fenster gesucht - ohne WMI.
         id := FindRunningPanel()
         if id {
             try pids.Push(WinGetPID("ahk_id " id))
@@ -459,19 +537,14 @@ PanicCleanup() {
 ; Frueher beendete das Zuruecksetzen auch den gerade neu gestarteten Prozess -
 ; dadurch startete das Programm scheinbar gar nicht mehr.
 KillOtherInstances(waitMs := 1500) {
-    pidSelf := DllCall("GetCurrentProcessId")
     killed := 0
-    try {
-        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
-            if (proc.ProcessId = pidSelf)
-                continue
-            try {
-                ProcessClose(proc.ProcessId)
-                killed++
-            }
+    ; Ohne WMI: Prozessliste nativ aufzaehlen. WMI kann blockieren und liess
+    ; den Start schon einmal haengen.
+    for pid in OtherInstancePids() {
+        try {
+            ProcessClose(pid)
+            killed++
         }
-    } catch {
-        ; WMI nicht verfuegbar: nichts tun, der Aufrufer raeumt anders auf.
     }
     if (killed)
         Sleep(waitMs)
@@ -481,32 +554,17 @@ KillOtherInstances(waitMs := 1500) {
 ; Beendet alle Prozesse, deren Dateipfad exakt dem angegebenen entspricht.
 ; Roblox und fremde Programme bleiben unberuehrt.
 TerminateByPath(path, waitMs := 2000) {
-    target := StrLower(path)
-    try {
-        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
-            exePath := ""
-            try exePath := proc.ExecutablePath
-            if (exePath && StrLower(exePath) = target) {
-                try ProcessClose(proc.ProcessId)
-            }
-        }
-    } catch {
-        ; WMI nicht verfuegbar: ueber den Prozessnamen gehen.
-        try {
-            Loop 20 {
-                if !ProcessExist("MVSD-Maus.exe")
-                    break
-                try ProcessClose("MVSD-Maus.exe")
-                Sleep(150)
-            }
-        }
+    ; Beendet die Prozesse der angegebenen Datei. Ohne WMI, damit nichts
+    ; blockieren kann. Es wird nur der eigene Prozessname angefasst.
+    for pid in OtherInstancePids() {
+        try ProcessClose(pid)
     }
     ; Kurz warten, bis Windows die Dateisperre freigegeben hat.
     deadline := A_TickCount + waitMs
     while (A_TickCount < deadline) {
         if !IsFileLocked(path)
             break
-        Sleep 120
+        Sleep(120)
     }
 }
 
@@ -746,13 +804,9 @@ EmergencyRelease() {
     ; Erst die eigene Instanz sauber herunterfahren (Tasten freigeben).
     try StopRuntime()
     TryDelete(STARTUP_LINK)
-    ; Danach alle uebrigen MVSD-Maus-Prozesse beenden.
-    try {
-        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
-            if (proc.ProcessId = DllCall("GetCurrentProcessId"))
-                continue
-            try ProcessClose(proc.ProcessId)
-        }
+    ; Danach alle uebrigen MVSD-Maus-Prozesse beenden (ohne WMI).
+    for pid in OtherInstancePids() {
+        try ProcessClose(pid)
     }
 }
 

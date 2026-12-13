@@ -1,3 +1,24 @@
+MVSD MAUS 2.4.0
+===============
+
+Behoben: Der Start blieb bei "Andere Instanz gefunden - wird uebernommen"
+stehen. Es erschien ein nicht schliessbares Fenster, danach passierte nichts.
+- Ursache: Die Prozesssuche lief ueber WMI (ComObjGet("winmgmts:")). WMI kann
+  den Aufrufer blockieren - es startet bei Bedarf einen Dienst und wartet
+  darauf. Genau dort blieb der Start haengen, und das Startfenster liess sich
+  nicht schliessen.
+- Korrektur: Die Prozessliste wird jetzt mit der nativen Toolhelp-API gelesen
+  (CreateToolhelp32Snapshot). Kein COM, kein Dienst, antwortet sofort. Alle
+  WMI-Aufrufe im Programm sind entfernt.
+- Zeitaufsicht: Der Instanz-Block hat jetzt einen Notausgang nach 4 Sekunden.
+  Bleibt er haengen, wird er abgebrochen und der Start laeuft weiter. Eine
+  zweite Instanz ist besser als ein Stillstand.
+- Das Startfenster ist ein normales Fenster und schliesst sich am Ende selbst.
+
+Hinweis: Laeuft noch eine aeltere Fassung, die dieses Problem hat, kann sie den
+Start weiterhin aufhalten. Dann bitte einmal die alte Instanz ueber den
+Task-Manager beenden.
+
 MVSD MAUS 2.3.1
 ===============
 
