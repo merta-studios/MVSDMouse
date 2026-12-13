@@ -69,27 +69,12 @@ jobs:
           cp -r /work/Quellcode/Lib "$B/Lib"
           mkdir -p "$B/diag"
 
-          echo "====== Parser-Test: Design.ahk mit Markern (welche Funktion blockiert?) ======"
-          python3 - "$B" <<'SPLIT'
-          import sys, re, pathlib
-          b = pathlib.Path(sys.argv[1])
-          lines = (b / "Lib" / "Design.ahk").read_text(encoding="utf-8").split("\n")
-          starts = [(i+1, re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(", l).group(1))
-                    for i, l in enumerate(lines) if re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(", l)]
-          for n in range(1, len(starts)+1):
-              endln = starts[n][0]-1 if n < len(starts) else len(lines)
-              body = "\n".join(lines[starts[n-1][0]-1:endln])
-              (b / "diag" / ("p%02d.ahk" % n)).write_text(
-                  '#Requires AutoHotkey v2.0\n' + body
-                  + '\nFileAppend("OK", "C:\\build\\diag\\p%02d.txt")\nExitApp(0)\n' % n,
-                  encoding="utf-8")
-          print("Dateien:", len(starts))
-          SPLIT
-          for k in 01 02 03 04 05 06 07 08 09 10 11 12 13; do
-            rm -f "$B/diag/p$k.txt"
-            msg=$(timeout 25 xvfb-run -a wine 'C:\\build\\base\\AutoHotkey64.exe' /ErrorStdOut 'C:\\build\\diag\\p'$k'.ahk' 2>&1 | grep -viE "x connection|XIO:|fixme|ole:|^$" | head -3)
-            rc=$?
-            if [ -f "$B/diag/p$k.txt" ]; then echo "PARSE-OK   p$k"; else echo "PARSE-FEHL p$k :: $msg"; fi
+          echo "====== Syntaxpruefung (/validate) ======"
+          for f in "C:\\build\\Lib\\Modus.ahk" "C:\\build\\Lib\\Design.ahk" "C:\\build\\Lib\\Emote.ahk" "C:\\build\\MVSD-Maus.ahk"; do
+            echo "--- $f ---"
+            timeout 90 xvfb-run -a wine 'C:\\build\\base\\AutoHotkey64.exe' /validate "$f" 2>&1 \
+              | grep -viE "x connection|XIO:|fixme:|err:ole|wine: " | head -20
+            echo "validate rc=${PIPESTATUS[0]}"
           done
 
           echo "====== Kompilieren ======"
