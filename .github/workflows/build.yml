@@ -85,11 +85,11 @@ jobs:
                   encoding="utf-8")
           print("Dateien:", len(starts))
           SPLIT
-          for k in $(seq -w 1 13); do
+          for k in 01 02 03 04 05 06 07 08 09 10 11 12 13; do
             rm -f "$B/diag/p$k.txt"
-            timeout 25 xvfb-run -a wine 'C:\\build\\diag\\p'$k'.ahk' >/dev/null 2>&1
+            msg=$(timeout 25 xvfb-run -a wine 'C:\\build\\diag\\p'$k'.ahk' /ErrorStdOut 2>&1 | grep -viE "x connection|XIO:|fixme|ole:|^$" | head -3)
             rc=$?
-            if [ -f "$B/diag/p$k.txt" ]; then echo "PARSE-OK   p$k (rc=$rc)"; else echo "PARSE-HANG p$k (rc=$rc)"; fi
+            if [ -f "$B/diag/p$k.txt" ]; then echo "PARSE-OK   p$k"; else echo "PARSE-FEHL p$k :: $msg"; fi
           done
 
           echo "====== Kompilieren ======"
