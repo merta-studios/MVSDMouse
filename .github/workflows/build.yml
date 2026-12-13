@@ -55,38 +55,34 @@ jobs:
           #!/bin/bash
           set -x
           export HOME=/home/wineuser
-          export WINEDEBUG=-all
-          rm -rf /home/wineuser/.wine
+          export WINEPREFIX=/home/wineuser/.wine
+          rm -rf "$WINEPREFIX"
+          mkdir -p "$WINEPREFIX"
           xvfb-run -a wine --version
-          xvfb-run -a wineboot --init -u || true
-          wineserver -w || true
-          wineserver -k || true
-          sleep 3
-          ls /home/wineuser/.wine/drive_c/windows/system32/kernel32.dll
-          mkdir -p /home/wineuser/.wine/drive_c/windows
-          cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
-          cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
-          cp /work/Quellcode/App.ico /home/wineuser/.wine/drive_c/windows/App.ico
-          cp /work/Quellcode/MVSD-Maus.ahk /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk
-          rm -rf /home/wineuser/.wine/drive_c/windows/Lib
-          cp -r /work/Quellcode/Lib /home/wineuser/.wine/drive_c/windows/Lib
-          for versuch in 1 2 3; do
-            echo "====== compile Versuch $versuch ======"
-            timeout 180 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
-              /in 'C:\\windows\\MVSD-Maus.ahk' \
-              /out 'Z:\\work\\MVSD-Maus.neu.exe' \
-              /base 'C:\\windows\\AutoHotkey64.exe' \
-              /icon 'C:\\windows\\App.ico' \
-              /compress 0 /silent 2>&1 | tail -40
-            rc=${PIPESTATUS[0]}
-            echo "Ahk2Exe rc=$rc"
-            [ -f /work/MVSD-Maus.neu.exe ] && break
-            wineserver -k || true
-            sleep 3
-          done
+          xvfb-run -a wineboot --init
+          wineserver -w
+          if [ ! -f "$WINEPREFIX/drive_c/windows/system32/kernel32.dll" ]; then
+            echo "FEHLER: Prefix unvollstaendig (kernel32.dll fehlt)"; ls -la "$WINEPREFIX" 2>&1; exit 1
+          fi
+          echo "Prefix OK"
+          W="$WINEPREFIX/drive_c/windows"
+          cp /work/Werkzeuge/Ahk2Exe.exe "$W/Ahk2Exe.exe"
+          cp /work/Werkzeuge/AutoHotkey64.exe "$W/AutoHotkey64.exe"
+          cp /work/Quellcode/App.ico "$W/App.ico"
+          cp /work/Quellcode/MVSD-Maus.ahk "$W/MVSD-Maus.ahk"
+          rm -rf "$W/Lib"
+          cp -r /work/Quellcode/Lib "$W/Lib"
+          echo "====== compile ======"
+          timeout 240 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
+            /in 'C:\\windows\\MVSD-Maus.ahk' \
+            /out 'Z:\\work\\MVSD-Maus.neu.exe' \
+            /base 'C:\\windows\\AutoHotkey64.exe' \
+            /icon 'C:\\windows\\App.ico' \
+            /compress 0 /silent
+          echo "Ahk2Exe rc=$?"
+          wineserver -w
           echo "====== RESULT ======"
-          ls -la /work
-          ls -la /work/MVSD-Maus.neu.exe 2>&1 || true
+          ls -la /work/MVSD-Maus.neu.exe 2>&1
           INNERSCRIPT
           chmod +x /tmp/run-container.sh
           cat /tmp/run-container.sh
