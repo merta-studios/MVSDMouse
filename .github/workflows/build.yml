@@ -3,7 +3,7 @@ name: EXE bauen
 on:
   workflow_dispatch:
   push:
-    branches: [main, arena/7c68deba-mvsdmouse]
+    branches: [main, "arena/**"]
 
 permissions:
   contents: write
