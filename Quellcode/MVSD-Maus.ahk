@@ -7,9 +7,10 @@
 #Include Lib\Modus.ahk
 #Include Lib\Design.ahk
 #Include Lib\Emote.ahk
+#Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.2.0
+;@Ahk2Exe-SetVersion 2.2.3.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -20,7 +21,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.2"
+APP_VERSION := "2.2.3"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -65,10 +66,15 @@ App := {
     EmoteRDown: false,
     EmoteCursorSet: false,
     EmoteCursor: {X: 0, Y: 0},
-    EmotePhase3Start: 0
+    EmotePhase3Start: 0,
+    EmoteLastHits: 0,
+    EmoteLastRows: 0
 }
 if !ValidToggleKey(App.ToggleKey)
     App.ToggleKey := "F8"
+
+; Farbregel fuer das Banner aus den Einstellungen uebernehmen (falls vorhanden).
+try EmoteDetect.LoadRule(SETTINGS, "MVSD-Maus")
 
 ; Emote-Slot nur aus der erlaubten Liste übernehmen.
 if !(App.EmoteSlot = "top" || App.EmoteSlot = "right" || App.EmoteSlot = "left" || App.EmoteSlot = "bottom")
@@ -536,6 +542,10 @@ StartRuntime() {
     Hotkey("$*LButton Up", MouseRelease, "On")
     HotIf()
     Hotkey("$^+F12", (*) => ExitApp(), "On")
+    ; Diagnose und Testablauf: bewusst auf Tastenkombinationen, die im Spiel
+    ; nicht vorkommen.
+    Hotkey("$^+F9", EmoteDiagnose, "On")
+    Hotkey("$^+F10", EmoteTest, "On")
     App.Runtime := true
     SetTimer(WatchFocus, 100)
 }
@@ -654,7 +664,13 @@ EmoteCheck() {
     rect := EmoteDetect.ClientOf(hwnd)
     if !rect
         return
-    if EmoteDetect.BannerHits(rect) < 10 {
+    hits := EmoteDetect.BannerHits(rect)
+    rows := EmoteDetect.LastRowsWithHits
+    App.EmoteLastHits := hits
+    App.EmoteLastRows := rows
+    ; Zwei Bedingungen: genug Treffer UND das Muster verteilt sich ueber
+    ; mehrere Zeilen. Ein einzelner gruener Fleck genuegt damit nicht.
+    if (hits < EmoteDetect.Rule.MinHits || rows < 3) {
         App.EmoteArmed := true
         return
     }
@@ -662,6 +678,38 @@ EmoteCheck() {
         return
     ; Wird das Emote-Panel bereits manuell angezeigt, hier nicht starten.
     if EmoteDetect.PanelBBox(rect)
+        return
+    App.EmoteArmed := false
+    EmoteStart()
+}
+
+; Diagnose der Erkennung: schreibt Farbmuster und Treffer in eine Datei und
+; in die Zwischenablage. Aufruf im Modus mit aktivem Fenster.
+EmoteDiagnose(*) {
+    global App
+    hwnd := 0
+    if App.Mode.On && App.Mode.Window && MvsdWindows.Foreground() = App.Mode.Window
+        hwnd := App.Mode.Window
+    else if MvsdWindows.Foreground() && MvsdWindows.Foreground() != A_ScriptHwnd
+        hwnd := MvsdWindows.Foreground()
+    if !hwnd {
+        MsgBox("Bitte zuerst in Roblox das MVSD-Modus-Fenster aktivieren (F8, dann 1 oder 2), damit ein Fenster zum Messen da ist.", "MVSD Maus – Diagnose", "Iconi")
+        return
+    }
+    result := MvsdDiag.Save(hwnd)
+    MsgBox("Diagnose erstellt:`n`n" result.Path "`n`nDer Text liegt auch in der Zwischenablage und laesst sich direkt einfuegen.`n`nTreffer: "
+        . App.EmoteLastHits "  Zeilen: " App.EmoteLastRows, "MVSD Maus – Diagnose", "Iconi")
+}
+
+; Testet den Ablauf ohne Banner: Tasten sperren, R druecken, Panel suchen.
+; So laesst sich pruefen, ob der Emote-Ablauf selbst funktioniert.
+EmoteTest(*) {
+    global App
+    if !App.Module || !App.Mode.On || !App.EmoteEnabled {
+        MsgBox("Fuer den Test muss das Modul aktiv und das Emote-Modul eingeschaltet sein, und der MVSD-Modus (F8 + 1 oder 2) laufen.", "MVSD Maus", "Iconi")
+        return
+    }
+    if App.EmoteInFlight
         return
     App.EmoteArmed := false
     EmoteStart()
@@ -776,9 +824,14 @@ WatchFocus() {
     global App
     if !App.Module || !App.Mode.On
         return
-    if MvsdWindows.Foreground() != App.Mode.Window
+    ; Fehlende Klammern: Vorher gehoerte das "return" zum if-Block. Bei
+    ; passendem Fenster lief es also immer und die Emote-Pruefung wurde nie
+    ; aufgerufen - das Modul konnte gar nicht ausloesen. Das automatische
+    ; Abschalten beim Fensterwechsel blieb dadurch ebenfalls aus.
+    if (MvsdWindows.Foreground() != App.Mode.Window) {
         StopMode("Fenster gewechselt")
         return
+    }
     EmoteCheck()
 }
 
