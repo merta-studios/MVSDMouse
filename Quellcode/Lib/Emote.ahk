@@ -8,6 +8,14 @@
 ; best effort und beruhen auf den Farbmustern in den Screenshots.
 
 class EmoteDetect {
+    ; Treffer der letzten Banner-Pruefung in zusammenhaengenden Zeilen.
+    static LastRowsWithHits := 0
+
+    ; Farbregel fuer das gruene ROUND-WON-Banner. Die Standardwerte sind
+    ; bewusst weit gefasst: ein zu enger Bereich war der Grund, warum das
+    ; Banner nie erkannt wurde. Feineinstellung ueber die Diagnose.
+    static Rule := {RMin: 10, RMax: 120, GMin: 65, GMax: 210, BMin: 20, BMax: 130, MinHits: 8}
+
     ; Gibt {Left, Top, Width, Height} des CLIENT-Bereichs in Bildschirmkoordinaten zurück.
     static ClientOf(hwnd) {
         try {
@@ -29,32 +37,68 @@ class EmoteDetect {
         }
     }
 
-    ; Erkennung des grünen ROUND-WON-Banners: die eigentliche Füllfarbe des Banners.
-    ; Oben mittig im Fenster. Best-effort-Heuristik (keine Spielstate-Erkennung).
+    ; Erkennung des gruenen ROUND-WON-Banners.
+    ; Suchbereich bewusst gross: das Banner sitzt je nach Fenstergroesse und
+    ; Skalierung unterschiedlich hoch. Zusaetzlich muss das Muster ueber
+    ; mehrere Zeilen zusammenhaengen, damit einzelne gruene Bildpunkte (Gras,
+    ; Himmel, Vegetation) nicht ausreichen.
     static BannerHits(rect) {
-        step := max(10, Round(rect.Width / 80))
-        x0 := rect.Left + Round(rect.Width * 0.38)
-        x1 := rect.Left + Round(rect.Width * 0.62)
-        y0 := rect.Top + Round(rect.Height * 0.16)
-        y1 := rect.Top + Round(rect.Height * 0.26)
-        hits := 0
+        step := max(14, Round(rect.Width / 46))
+        x0 := rect.Left + Round(rect.Width * 0.26)
+        x1 := rect.Left + Round(rect.Width * 0.74)
+        y0 := rect.Top + Round(rect.Height * 0.08)
+        y1 := rect.Top + Round(rect.Height * 0.42)
+        rule := EmoteDetect.Rule
+        total := 0
+        rowsWithHits := 0
         y := y0
         while y <= y1 {
+            rowHits := 0
             x := x0
             while x <= x1 {
                 try {
-                    color := PixelGetColor(x, y)
-                    r := color & 0xFF
-                    g := (color >> 8) & 0xFF
-                    b := (color >> 16) & 0xFF
-                    if r >= 30 && r <= 62 && g >= 92 && g <= 118 && b >= 46 && b <= 74
-                        hits++
+                    if EmoteDetect.IsBannerColor(PixelGetColor(x, y), rule)
+                        rowHits++
                 }
                 x += step
             }
+            total += rowHits
+            if (rowHits >= 3)
+                rowsWithHits++
             y += step
         }
-        return hits
+        ; Der zweite Rueckgabewert steckt in einer Eigenschaft, damit die
+        ; Signatur fuer den Aufrufer einfach bleibt.
+        EmoteDetect.LastRowsWithHits := rowsWithHits
+        return total
+    }
+
+    ; Gehoert die Farbe zum gruenen Banner?
+    static IsBannerColor(color, rule) {
+        r := color & 0xFF
+        g := (color >> 8) & 0xFF
+        b := (color >> 16) & 0xFF
+        if (r < rule.RMin || r > rule.RMax)
+            return false
+        if (g < rule.GMin || g > rule.GMax)
+            return false
+        if (b < rule.BMin || b > rule.BMax)
+            return false
+        ; Gruen muss gegen Rot und Blau klar dominieren.
+        return (g >= r + 20) && (g >= b + 10)
+    }
+
+    ; Uebernimmt eine Farbregel aus der INI, falls vorhanden.
+    static LoadRule(ini, section) {
+        for key, value in {RMin: "BannerRMin", RMax: "BannerRMax", GMin: "BannerGMin",
+                           GMax: "BannerGMax", BMin: "BannerBMin", BMax: "BannerBMax",
+                           MinHits: "BannerMinHits"} {
+            try {
+                raw := IniRead(ini, section, value, "")
+                if (raw != "" && IsInteger(raw))
+                    EmoteDetect.Rule.%key% := Integer(raw)
+            }
+        }
     }
 
     ; Findet das dunkle Emote-Panel-Menü; liefert {MinX, MinY, MaxX, MaxY, Hits} oder false.

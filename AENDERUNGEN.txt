@@ -1,3 +1,19 @@
+MVSD MAUS 2.2.3
+===============
+
+Behoben: Das Emote-Modul hat nie ausgeloest.
+- Ursache: In der Ueberwachungsschleife fehlten Klammern. Das "return" gehoerte
+  zum if-Block und lief deshalb immer - die Emote-Pruefung wurde nie aufgerufen.
+  Auch das automatische Abschalten beim Fensterwechsel war dadurch wirkungslos.
+- Banner-Erkennung deutlich erweitert: groesserer Suchbereich, weitere Farbregel
+  und zusaetzlich die Bedingung, dass sich das Muster ueber mehrere Zeilen
+  zieht. Einzelne gruene Bildpunkte loesen nicht mehr aus.
+- Neu: Diagnose mit Strg+Umschalt+F9 - schreibt Farbmuster, haeufigste Farben
+  und Trefferzahl nach %TEMP%\MVSD-Diagnose.txt und in die Zwischenablage.
+- Neu: Testablauf mit Strg+Umschalt+F10 - sperrt die Tasten, drueckt R und sucht
+  das Emote-Panel, ohne auf das Banner zu warten.
+- Farbregel laesst sich in Einstellungen.ini anpassen (BannerRMin..BannerMinHits).
+
 MVSD MAUS 2.2.2
 ===============
 
