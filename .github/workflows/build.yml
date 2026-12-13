@@ -67,29 +67,24 @@ jobs:
           cp /work/Quellcode/MVSD-Maus.ahk "$W/MVSD-Maus.ahk"
           rm -rf "$W/Lib"
           cp -r /work/Quellcode/Lib "$W/Lib"
-          echo "====== probe: x64-Basis ======"
-          timeout 20 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' 2>&1 | tail -5
-          echo "====== compile ======"
-          timeout 240 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
-            /in 'C:\\windows\\MVSD-Maus.ahk' \
-            /out 'Z:\\work\\MVSD-Maus.neu.exe' \
-            /base 'C:\\windows\\AutoHotkey64.exe' \
-            /icon 'C:\\windows\\App.ico' \
-            /compress 0 /silent
-          rc=$?
-          echo "Ahk2Exe rc=$rc"
-          wineserver -w
-          if [ ! -f /work/MVSD-Maus.neu.exe ]; then
-            echo "====== 2. Versuch nach wineserver-Reset ======"
-            wineserver -k; sleep 3
-            timeout 240 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
+          echo "====== compile (verbose, mit Prozess-Snapshots) ======"
+          ( timeout 300 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
               /in 'C:\\windows\\MVSD-Maus.ahk' \
               /out 'Z:\\work\\MVSD-Maus.neu.exe' \
               /base 'C:\\windows\\AutoHotkey64.exe' \
               /icon 'C:\\windows\\App.ico' \
-              /compress 0 /silent
-            echo "Versuch2 rc=$?"
-          fi
+              /compress 0 /silent verbose > /tmp/compile.log 2>&1
+            echo "RC=$?" >> /tmp/compile.log ) &
+          CPID=$!
+          for i in $(seq 1 20); do
+            sleep 10
+            echo "== t=$((i*10))s =="
+            ps -eo pid,args --no-headers | grep -iE "Ahk2Exe|AutoHotkey|cmd.exe|wine" | grep -v grep | head -12 || true
+            kill -0 $CPID 2>/dev/null || break
+          done
+          wait $CPID 2>/dev/null || true
+          echo "====== COMPILER-LOG ======"
+          cat /tmp/compile.log
           echo "====== RESULT ======"
           ls -la /work/MVSD-Maus.neu.exe 2>&1
           INNERSCRIPT
