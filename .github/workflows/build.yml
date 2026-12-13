@@ -60,8 +60,14 @@ jobs:
             mkdir -p /home/wineuser/.wine/drive_c/windows
             wget -q -O /home/wineuser/ahk.zip https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.31/AutoHotkey_2.0.31.zip
             echo "=== zip contents ==="
-            unzip -l /home/wineuser/ahk.zip
-            unzip -o -q /home/wineuser/ahk.zip "AutoHotkeyU32.exe" -d /home/wineuser/u32 2>&1 || true
+            unzip -l /home/wineuser/ahk.zip > /home/wineuser/zip-list.txt 2>&1
+            cat /home/wineuser/zip-list.txt
+            u32=$(unzip -l /home/wineuser/ahk.zip | awk 'NR>3 && $4 ~ /\.exe$/ && $4 !~ /64/{print $4}' | head -1)
+            echo "32-bit candidate: $u32"
+            if [ -n "$u32" ]; then
+              unzip -o -q /home/wineuser/ahk.zip "$u32" -d /home/wineuser/u32
+              cp /home/wineuser/u32/"$u32" /home/wineuser/.wine/drive_c/windows/AutoHotkeyU32.exe || true
+            fi
           "
           cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
           cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
@@ -69,8 +75,7 @@ jobs:
           cp /work/Quellcode/MVSD-Maus.ahk /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk
           rm -rf /home/wineuser/.wine/drive_c/windows/Lib
           cp -r /work/Quellcode/Lib /home/wineuser/.wine/drive_c/windows/Lib
-          cp /home/wineuser/u32/AutoHotkeyU32.exe /home/wineuser/.wine/drive_c/windows/AutoHotkeyU32.exe
-          rm -f /home/wineuser/ahk.zip /home/wineuser/u32/AutoHotkeyU32.exe.tmp 2>/dev/null || true
+          rm -f /home/wineuser/ahk.zip 2>/dev/null || true
           rm -rf /home/wineuser/u32
           chown -R wineuser:wineuser /home/wineuser
           echo "=== probe: wine AutoHotkeyU32.exe (25s) ==="
