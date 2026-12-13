@@ -60,41 +60,49 @@ jobs:
           echo "--- 32/64-Bit-Loader im Prefix ---"
           ls -la "$WINEPREFIX/drive_c/windows/system32/kernel32.dll" 2>&1
           ls -la "$WINEPREFIX/drive_c/windows/syswow64/kernel32.dll" 2>&1
-          W="$WINEPREFIX/drive_c/windows"
-          cp /work/Werkzeuge/Ahk2Exe.exe "$W/Ahk2Exe.exe"
-          cp /work/Quellcode/App.ico "$W/App.ico"
-          cp /work/Quellcode/MVSD-Maus.ahk "$W/MVSD-Maus.ahk"
-          rm -rf "$W/Lib"
-          cp -r /work/Quellcode/Lib "$W/Lib"
+          B="$WINEPREFIX/drive_c/build"
+          rm -rf "$B"; mkdir -p "$B/base"
+          cp /work/Werkzeuge/Ahk2Exe.exe "$B/Ahk2Exe.exe"
+          cp /work/Werkzeuge/AutoHotkey64.exe "$B/base/AutoHotkey64.exe"
+          cp /work/Quellcode/App.ico "$B/App.ico"
+          cp /work/Quellcode/MVSD-Maus.ahk "$B/MVSD-Maus.ahk"
+          cp -r /work/Quellcode/Lib "$B/Lib"
+          mkdir -p "$B/diag"
 
-          cp /work/Werkzeuge/AutoHotkey64.exe "$W/AutoHotkey64.exe"
-          D="$W/diag"; mkdir -p "$D"
-
-          echo "====== Design.ahk: Funktionen einzeln ======"
-          python3 - "$W" <<'SPLIT'
+          echo "====== Parser-Test: Design.ahk mit Markern (welche Funktion blockiert?) ======"
+          python3 - "$B" <<'SPLIT'
           import sys, re, pathlib
-          w = pathlib.Path(sys.argv[1])
-          txt = (w / "Lib" / "Design.ahk").read_text(encoding="utf-8")
-          lines = txt.split("\n")
+          b = pathlib.Path(sys.argv[1])
+          lines = (b / "Lib" / "Design.ahk").read_text(encoding="utf-8").split("\n")
           starts = [(i+1, re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(", l).group(1))
                     for i, l in enumerate(lines) if re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*\(", l)]
-          d = w / "diag"
-          d.mkdir(exist_ok=True)
-          for n, (ln, name) in enumerate(starts):
-              endln = starts[n+1][0]-1 if n+1 < len(starts) else len(lines)
-              body = "\n".join(lines[ln-1:endln])
-              (d / ("f_%s.ahk" % name)).write_text(
-                  '#Requires AutoHotkey v2.0\n' + body + '\nExitApp(0)\n', encoding="utf-8")
-          print("aufgeteilt:", [s[1] for s in starts])
+          for n in range(1, len(starts)+1):
+              endln = starts[n][0]-1 if n < len(starts) else len(lines)
+              body = "\n".join(lines[starts[n-1][0]-1:endln])
+              (b / "diag" / ("p%02d.ahk" % n)).write_text(
+                  '#Requires AutoHotkey v2.0\n' + body
+                  + '\nFileAppend("OK", "C:\\build\\diag\\p%02d.txt")\nExitApp(0)\n' % n,
+                  encoding="utf-8")
+          print("Dateien:", len(starts))
           SPLIT
-          for f in "$W"/diag/f_*.ahk; do
-            name=$(basename "$f")
-            out=$(timeout 30 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' /ErrorStdOut "C:\\windows\\diag\\$name" 2>&1 | grep -viE "x connection|XIO:|fixme|^$" | head -4)
-            if [ -z "$out" ]; then echo "OK   $name"; else echo "FEHL $name :: $out"; fi
+          for k in $(seq -w 1 13); do
+            rm -f "$B/diag/p$k.txt"
+            timeout 25 xvfb-run -a wine 'C:\\build\\diag\\p'$k'.ahk' >/dev/null 2>&1
+            rc=$?
+            if [ -f "$B/diag/p$k.txt" ]; then echo "PARSE-OK   p$k (rc=$rc)"; else echo "PARSE-HANG p$k (rc=$rc)"; fi
           done
 
-          echo "====== Temp-Verzeichnis ======"
-          ls -la /root/.wine/drive_c/users/root/Temp 2>&1 | tail -8
+          echo "====== Kompilieren ======"
+          cd "$WINEPREFIX/drive_c/windows"
+          timeout 420 xvfb-run -a wine 'C:\\build\\Ahk2Exe.exe' \
+            /in 'C:\\build\\MVSD-Maus.ahk' \
+            /out 'Z:\\work\\MVSD-Maus.neu.exe' \
+            /base 'C:\\build\\base\\AutoHotkey64.exe' \
+            /icon 'C:\\build\\App.ico' \
+            /compress 0 /silent verbose 2>&1 | tail -30
+          echo "compile rc=$?"
+          wineserver -w
+
           echo "====== RESULT ======"
           ls -la /work/MVSD-Maus.neu.exe 2>&1
           INNERSCRIPT
