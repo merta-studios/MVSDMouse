@@ -31,7 +31,8 @@ jobs:
             cat > /tmp/Dockerfile.mvsd <<'WF'
           FROM ubuntu:20.04
           ENV DEBIAN_FRONTEND=noninteractive
-          RUN apt-get update && dpkg --add-architecture i386 && \
+          RUN dpkg --add-architecture i386 && \
+              apt-get update && \
               apt-get install -y --install-recommends wine wine32:i386 xvfb ca-certificates wget unzip && \
               rm -rf /var/lib/apt/lists/*
           RUN useradd --create-home --uid 10000 wineuser
