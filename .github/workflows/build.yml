@@ -47,56 +47,63 @@ jobs:
       - name: Wine bootstrappen + Ahk2Exe kompilieren
         run: |
           set -euxo pipefail
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/work" \
-            --user root \
-            mvsd-wine \
-            bash -c '
-              set -euxo pipefail
-              mkdir -p /home/wineuser && chown -R wineuser:wineuser /home/wineuser
-              su -s /bin/bash wineuser -c "
-                export HOME=/home/wineuser
-                xvfb-run -a wine --version
-                xvfb-run -a wineboot --init
-                mkdir -p /home/wineuser/.wine/drive_c/windows
-              "
-              # tool stacks unter /home/wineuser/.wine/drive_c/windows
-              # Ahk2Exe.exe wird im Prefix abgelegt (rest-ahk-Rezept)
-              cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
-              cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
-              cp /work/Quellcode/App.ico /home/wineuser/.wine/drive_c/windows/App.ico
-              cp /work/Quellcode/MVSD-Maus.ahk /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk
-              rm -rf /home/wineuser/.wine/drive_c/windows/Lib
-              cp -r /work/Quellcode/Lib /home/wineuser/.wine/drive_c/windows/Lib
-              chown -R wineuser:wineuser /home/wineuser
-              # 32-Bit-GUI-Probe: AutoHotkeyU32 (gleiche Release-Linie wie das Tool)
-              su -s /bin/bash wineuser -c "
-                export HOME=/home/wineuser
-                cd /home/wineuser
-                curl -L -s -o ahk.zip https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.31/AutoHotkey_2.0.31.zip
-                unzip -o -q ahk.zip AutoHotkeyU32.exe -d /home/wineuser
-                cp AutoHotkeyU32.exe /home/wineuser/.wine/drive_c/windows/AutoHotkeyU32.exe
-                rm -f ahk.zip
-                echo '=== probe: wine AutoHotkeyU32.exe (25s) ==='
-                timeout 25 xvfb-run -a wine AutoHotkeyU32.exe; echo "rc_probe1: $?"
-                echo '=== probe: wine --no-mono AutoHotkeyU32.exe (25s) ==='
-                timeout 25 xvfb-run -a wine --no-mono AutoHotkeyU32.exe; echo "rc_probe2: $?"
-                echo '=== probe: WINEDEBUG=+seh wine --no-mono AutoHotkeyU32.exe (25s) ==='
-                timeout 25 xvfb-run -a env WINEDEBUG=+seh wine --no-mono AutoHotkeyU32.exe; echo "rc_probe3: $?"
-              "
-              echo '=== Ahk2Exe ==='
-              su -s /bin/bash wineuser -c "
-                export HOME=/home/wineuser
-                timeout 90 xvfb-run -a wine --no-mono Ahk2Exe.exe \
-                  /in /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk \
-                  /out /work/MVSD-Maus.neu.exe \
-                  /base /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe \
-                  /icon /home/wineuser/.wine/drive_c/windows/App.ico \
-                  /compress 0 /silent
-                echo "ahk2exe rc: $?"
-              "
-              ls -la /work
-            ' 2>&1 | tee build-output.log
+          cat > /tmp/run-container.sh <<'INNERSCRIPT'
+          #!/bin/bash
+          set -euxo pipefail
+          mkdir -p /home/wineuser
+          chown -R wineuser:wineuser /home/wineuser
+          su -s /bin/bash wineuser -c "
+            export HOME=/home/wineuser
+            cd /home/wineuser
+            xvfb-run -a wine --version
+            xvfb-run -a wineboot --init
+            mkdir -p /home/wineuser/.wine/drive_c/windows
+            curl -L -s -o /home/wineuser/ahk.zip https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.31/AutoHotkey_2.0.31.zip
+            unzip -o -q /home/wineuser/ahk.zip AutoHotkeyU32.exe -d /home/wineuser/u32
+          "
+          cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
+          cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
+          cp /work/Quellcode/App.ico /home/wineuser/.wine/drive_c/windows/App.ico
+          cp /work/Quellcode/MVSD-Maus.ahk /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk
+          rm -rf /home/wineuser/.wine/drive_c/windows/Lib
+          cp -r /work/Quellcode/Lib /home/wineuser/.wine/drive_c/windows/Lib
+          cp /home/wineuser/u32/AutoHotkeyU32.exe /home/wineuser/.wine/drive_c/windows/AutoHotkeyU32.exe
+          rm -f /home/wineuser/ahk.zip /home/wineuser/u32/AutoHotkeyU32.exe.tmp 2>/dev/null || true
+          rm -rf /home/wineuser/u32
+          chown -R wineuser:wineuser /home/wineuser
+          echo "=== probe: wine AutoHotkeyU32.exe (25s) ==="
+          su -s /bin/bash wineuser -c "
+            export HOME=/home/wineuser
+            cd /home/wineuser/.wine/drive_c/windows
+            timeout 25 xvfb-run -a wine AutoHotkeyU32.exe
+            echo "rc_probe1: $?"
+          "
+          echo "=== probe: wine --no-mono AutoHotkeyU32.exe (25s) ==="
+          su -s /bin/bash wineuser -c "
+            export HOME=/home/wineuser
+            cd /home/wineuser/.wine/drive_c/windows
+            timeout 25 xvfb-run -a wine --no-mono AutoHotkeyU32.exe
+            echo "rc_probe2: $?"
+          "
+          echo "=== Ahk2Exe probe ==="
+          su -s /bin/bash wineuser -c "
+            export HOME=/home/wineuser
+            cd /home/wineuser/.wine/drive_c/windows
+            timeout 90 xvfb-run -a wine --no-mono Ahk2Exe.exe \
+              /in /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk \
+              /out /work/MVSD-Maus.neu.exe \
+              /base /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe \
+              /icon /home/wineuser/.wine/drive_c/windows/App.ico \
+              /compress 0 /silent
+            echo "ahk2exe rc: $?"
+          "
+          ls -la /work
+          INNERSCRIPT
+          chmod +x /tmp/run-container.sh
+          cat /tmp/run-container.sh
+          {
+            docker run --rm -v "$GITHUB_WORKSPACE:/work" -v /tmp/run-container.sh:/run.sh --user root mvsd-wine bash /run.sh
+          } 2>&1 | tee build-output.log
 
       - name: EXE prüfen
         run: |
