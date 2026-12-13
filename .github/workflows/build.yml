@@ -15,7 +15,7 @@ jobs:
   build:
     name: EXE bauen (Linux + Wine)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
       - name: Repo auschecken
@@ -36,11 +36,12 @@ jobs:
             wine --version
           } 2>&1 | tee build-output.log
 
-      - name: Wine initialisieren (wine --version)
+      - name: Wine initialisieren (wine --version + wineboot --init)
         run: |
           set -euxo pipefail
           export PATH=/opt/wine-stable/bin:$PATH
           xvfb-run -a wine --version 2>&1 | tee build-output.log
+          xvfb-run -a wineboot --init 2>&1 | tee -a build-output.log || true
 
       - name: Wine-Layout prüfen (Debug)
         run: |
