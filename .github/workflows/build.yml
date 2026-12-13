@@ -64,7 +64,6 @@ jobs:
           cp /work/Quellcode/MVSD-Maus.ahk "$WINEPREFIX/drive_c/windows/MVSD-Maus.ahk"
           rm -rf "$WINEPREFIX/drive_c/windows/Lib"
           cp -r /work/Quellcode/Lib "$WINEPREFIX/drive_c/windows/Lib"
-          chown -R wineuser:wineuser /home/wineuser
           echo "====== probe: wine AutoHotkey64.exe (x64, erwartet fehlgeschlagen unter 32-Bit-Prefix) ======"
           timeout 8 xvfb-run -a wine AutoHotkey64.exe 2>&1 | tail -10 || true
           echo "====== compile: Ahk2Exe.exe (x86 GUI) ======"
