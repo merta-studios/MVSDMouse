@@ -47,14 +47,60 @@ for k in 01 02 03 04 05 06 07 08 09 10 11 12 13; do
     else echo "Stufe $k: HAENGT (rc=$rc) $(grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -3 | tr '\n' ' ')"; fi
 done
 
-echo "===== 3. Mikro-Tests ====="
+echo "===== 3. Mikro-Tests: was genau bringt den Parser zum Stehen? ====="
 mkdir -p "$D/micro"
-printf 'F() {\n    global App\n    return App\n}\n' > "$B/diag/micro/m1.ahk"
-printf 'F() {\n    return 1\n}\n' > "$B/diag/micro/m2.ahk"
-printf 'F(g, x, y, w, h, c, r, s, b) {\n    return AddRoundedPanel(g, x, y, w, h, "FFFFFF", 14, "F5F7FB", "E1E7EF")\n}\n' > "$B/diag/micro/m3.ahk"
-printf 'F() {\n    x := {Fill: "E9EDF2", Border: "E0E5EC"}\n    return x\n}\n' > "$B/diag/micro/m4.ahk"
+write_micro() { printf '%s' "$2" > "$B/diag/micro/$1.ahk"; }
+
+write_micro c1 '; a; b
+
+F() {
+    return 1
+}
+'
+write_micro c2 '; a, b
+
+F() {
+    return 1
+}
+'
+write_micro c3 '; Oberfläche – Änderung
+
+F() {
+    return 1
+}
+'
+write_micro c4 'F() {
+    return 1
+}
+'
+write_micro c5 'F(a, b) {
+    return Min(a,
+        b)
+}
+'
+write_micro c6 'F() {
+    global App
+    return App
+}
+'
+write_micro c7 'F(x) {
+    return Round(x * 2)
+}
+'
+write_micro c8 'F() {
+    y := "Pfad\MVSD"
+    return y
+}
+'
+write_micro c9 'F() {
+    y := A_ScriptDir "\App.ico"
+    return y
+}
+'
+
 for m in "$B"/diag/micro/*.ahk; do
     nm=$(basename "$m")
     validate "C:\\build\\diag\\micro\\$nm" 20
-    echo "$nm rc=$?"
+    rc=$?
+    echo "$nm rc=$rc $(grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -2 | tr '\n' ' ')"
 done
