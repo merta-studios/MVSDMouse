@@ -30,13 +30,14 @@ jobs:
           {
             docker version
             cat > /tmp/Dockerfile.mvsd <<'WF'
-          FROM ubuntu:26.04
+          FROM ubuntu:24.04
           ENV DEBIAN_FRONTEND=noninteractive
-          RUN apt-get update && \
+          RUN dpkg --add-architecture i386 && \
+              apt-get update && \
               apt-get install -y --install-recommends xvfb ca-certificates wget curl gnupg && \
               mkdir -pm755 /etc/apt/keyrings && \
               wget -qO - https://dl.winehq.org/wine-builds/winehq.key | gpg --dearmor -o /etc/apt/keyrings/winehq.gpg && \
-              echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/winehq.gpg] https://dl.winehq.org/wine-builds/ubuntu/ resolute main" > /etc/apt/sources.list.d/winehq.list && \
+              echo "deb [arch=amd64,i386 signed-by=/etc/apt/keyrings/winehq.gpg] https://dl.winehq.org/wine-builds/ubuntu/ noble main" > /etc/apt/sources.list.d/winehq.list && \
               apt-get update && \
               apt-get install -y --install-recommends winehq-stable && \
               rm -rf /var/lib/apt/lists/*
@@ -61,10 +62,11 @@ jobs:
           xvfb-run -a wine --version
           xvfb-run -a wineboot --init
           wineserver -w
-          if [ ! -f "$WINEPREFIX/drive_c/windows/system32/kernel32.dll" ]; then
-            echo "FEHLER: Prefix unvollstaendig (kernel32.dll fehlt)"; ls -la "$WINEPREFIX" 2>&1; exit 1
+          ls -la "$WINEPREFIX/drive_c/windows/syswow64/kernel32.dll" 2>&1 || true
+          if [ ! -f "$WINEPREFIX/drive_c/windows/syswow64/kernel32.dll" ]; then
+            echo "FEHLER: keine 32-Bit-Unterstuetzung im Prefix"; ls -la "$WINEPREFIX/drive_c/windows/" 2>&1; exit 1
           fi
-          echo "Prefix OK"
+          echo "Prefix OK (32-Bit + 64-Bit)"
           W="$WINEPREFIX/drive_c/windows"
           cp /work/Werkzeuge/Ahk2Exe.exe "$W/Ahk2Exe.exe"
           cp /work/Werkzeuge/AutoHotkey64.exe "$W/AutoHotkey64.exe"
