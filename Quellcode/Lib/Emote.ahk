@@ -1,14 +1,28 @@
-; MVSD Maus 2.2 – Automatisches Emote beim Sieg.
+; MVSD Maus 2.5 – Automatisches Emote beim Sieg.
 ; Lokale Entdeckung (Bildschirmfarben), keine Netzwerkverbindung, kein
 ; Spielspeicher, kein Roblox-Protokoll, keine Anti-Cheat-Umgehung.
 ;
-; Die Erkennung arbeitet auf einer Bildschirmaufnahme des eigenen Fensters,
-; nicht auf einzelnen PixelGetColor-Abfragen. Das ist schneller, exakt und
-; liefert nebenbei echte Farbwerte fuer die Diagnose.
+; Warum die Erkennung neu gebaut wurde:
+; Die alte Fassung zaehlte einzelne gruene Bildpunkte in einem riesigen
+; Bereich (15-85 % Breite, 5-50 % Hoehe). Gruene Buesche, Gras, Farne und
+; HUD-Elemente lieferten damit schon ohne Banner genug Treffer - das Rad ging
+; mitten in der Runde auf. Gleichzeitig reichte ein einzelner Messpunkt nicht,
+; um das echte Banner sicher zu erkennen.
+;
+; Neue Grundlage: Das Banner ist ein FLACHES, BREITES Rechteck mit einem
+; einzigen Farbton. Gesucht wird deshalb der laengste zusammenhaengende Lauf
+; gleichfarbiger Punkte je Zeile (Toleranz je Kanal) und daraus ein Block aus
+; mehreren Zeilen. Gras ist strukturiert und bricht den Lauf sofort ab. Zusaetzlich
+; muss das Muster mehrere Messungen lang stehen (kein Zufallstreffer) und vorher
+; eine Weile abwesend gewesen sein (kein Dauerfeuer).
+;
+; Zusatz: Mit Strg+Umschalt+F7 wird das Banner einmal "angelernt": Farbe,
+; Position und Hoehe aus dem echten Bildschirm. Danach sucht die Erkennung nur
+; noch an dieser Stelle nach genau dieser Farbe.
 
 ; Bildschirmaufnahme eines rechteckigen Bereichs.
 class MvsdScreen {
-    ; Nimmt den Bereich auf; liefert {Ptr, Width, Height, MemDC, Bitmap, ScreenDC}
+    ; Nimmt den Bereich auf; liefert {Ptr, Width, Height, MemDC, Bitmap}
     static Grab(x, y, w, h) {
         if (w < 1 || h < 1)
             return false
@@ -24,8 +38,7 @@ class MvsdScreen {
             return false
         }
         ; BITMAPINFOHEADER: 32 Bit je Pixel, negative Hoehe = Zeilen von oben
-        ; nach unten. biHeight ist ein LONG und darf deshalb nicht negiert
-        ; werden, wenn h bereits als UInt uebergeben wird.
+        ; nach unten.
         bi := Buffer(40, 0)
         NumPut("UInt", 40, bi, 0)
         NumPut("Int", w, bi, 4)
@@ -42,7 +55,6 @@ class MvsdScreen {
             return false
         }
         old := DllCall("SelectObject", "Ptr", memDC, "Ptr", hbm, "Ptr")
-        ; BitBlt: alle Koordinaten als Int, Handles als Ptr. SRCCOPY|CAPTUREBLT.
         ok := DllCall("BitBlt", "Ptr", memDC, "Int", 0, "Int", 0, "Int", w, "Int", h,
             "Ptr", hdcScreen, "Int", x, "Int", y, "UInt", 0x40CC0020, "Int")
         DllCall("SelectObject", "Ptr", memDC, "Ptr", old)
@@ -53,6 +65,60 @@ class MvsdScreen {
             return false
         }
         return {Ptr: pBits, Width: w, Height: h, MemDC: memDC, Bitmap: hbm}
+    }
+
+    ; Verkleinerte Aufnahme (cols x rows). Ein einziger StretchBlt statt
+    ; tausender Pixelabfragen - damit laesst sich "hat sich das Bild geaendert"
+    ; im 60-ms-Takt messen, ohne das Spiel zu bremsen.
+    static SampleGrid(x, y, w, h, cols, rows) {
+        if (w < 1 || h < 1 || cols < 1 || rows < 1)
+            return false
+        hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
+        if !hdcScreen
+            return false
+        memDC := DllCall("CreateCompatibleDC", "Ptr", hdcScreen, "Ptr")
+        if !memDC {
+            DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+            return false
+        }
+        bi := Buffer(40, 0)
+        NumPut("UInt", 40, bi, 0)
+        NumPut("Int", cols, bi, 4)
+        NumPut("Int", -rows, bi, 8)
+        NumPut("UShort", 1, bi, 12)
+        NumPut("UShort", 32, bi, 14)
+        NumPut("UInt", 0, bi, 16)
+        pBits := 0
+        hbm := DllCall("CreateDIBSection", "Ptr", memDC, "Ptr", bi, "UInt", 0,
+            "Ptr*", &pBits, "Ptr", 0, "UInt", 0, "Ptr")
+        if !hbm {
+            DllCall("DeleteDC", "Ptr", memDC)
+            DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+            return false
+        }
+        old := DllCall("SelectObject", "Ptr", memDC, "Ptr", hbm, "Ptr")
+        ; HALFTONE (4) mittelt die Farben beim Verkleinern.
+        DllCall("SetStretchBltMode", "Ptr", memDC, "Int", 4)
+        ok := DllCall("StretchBlt", "Ptr", memDC, "Int", 0, "Int", 0, "Int", cols, "Int", rows,
+            "Ptr", hdcScreen, "Int", x, "Int", y, "Int", w, "Int", h, "UInt", 0x00CC0020, "Int")
+        DllCall("SelectObject", "Ptr", memDC, "Ptr", old)
+        DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
+        out := false
+        if ok {
+            out := []
+            row := 0
+            while (row < rows) {
+                col := 0
+                while (col < cols) {
+                    out.Push(NumGet(pBits, (row * cols + col) * 4, "UInt") & 0xFFFFFF)
+                    col++
+                }
+                row++
+            }
+        }
+        DllCall("DeleteObject", "Ptr", hbm)
+        DllCall("DeleteDC", "Ptr", memDC)
+        return out
     }
 
     static Free(snap) {
@@ -74,17 +140,21 @@ class MvsdScreen {
 }
 
 class EmoteDetect {
-    ; Treffer der letzten Banner-Pruefung in zusammenhaengenden Zeilen.
-    static LastRowsWithHits := 0
-    ; Letzte Messwerte fuer die Diagnose.
-    static LastHits := 0
-    static LastWidth := 0
-    static LastHeight := 0
+    ; Werte der letzten Pruefung - fuer Diagnose und Protokoll.
+    static LastFound := false
+    static LastRows := 0
+    static LastRunPct := 0
+    static LastColor := 0
+    static LastWhere := ""
+    static LastRelY := 0
+    static LastRelH := 0
 
-    ; Farbregel fuer das gruene ROUND-WON-Banner. Bewusst weit gefasst; genaue
-    ; Werte lassen sich ueber die Diagnose ermitteln und in Einstellungen.ini
-    ; hinterlegen.
-    static Rule := {RMin: 10, RMax: 140, GMin: 60, GMax: 220, BMin: 10, BMax: 140, MinHits: 6, MinRows: 2}
+    ; Grundregeln. Tol = Farbtoleranz je Kanal, MinRows = zusammenhaengende
+    ; Zeilen, MinRunPct = Anteil der Breite, den der Lauf fuellen muss.
+    static Rule := {Tol: 9, MinRows: 4, MinRunPct: 45, MinHoldMs: 350, MinQuietMs: 1200, CooldownMs: 5000}
+
+    ; Angelerntes Banner (leer = automatische Suche).
+    static Learned := {Has: false, R: 0, G: 0, B: 0, Tol: 18, RelY: 0, RelH: 0}
 
     ; Gibt {Left, Top, Width, Height} des CLIENT-Bereichs in physischen Pixeln.
     static ClientOf(hwnd) {
@@ -108,66 +178,191 @@ class EmoteDetect {
         }
     }
 
-    ; Sucht das gruene Banner in der oberen Fensterhaelfte.
-    ; Rueckgabe: Trefferzahl. Zusatzwerte in LastRowsWithHits.
-    static BannerHits(rect) {
-        EmoteDetect.LastHits := 0
-        EmoteDetect.LastRowsWithHits := 0
-        EmoteDetect.LastWidth := rect.Width
-        EmoteDetect.LastHeight := rect.Height
-        band := EmoteDetect.BannerBand(rect)
-        snap := MvsdScreen.Grab(band.X, band.Y, band.W, band.H)
-        if !snap
-            return 0
+    ; Suchbereich relativ zum Client. Gelernt: nur die gelernte Zone
+    ; (mit etwas Rand). Sonst: obere 58 % des Fensters - dort sitzt das
+    ; ROUND-WON-Banner, waehrend die gruene Lebensanzeige unten aussen vor
+    ; bleibt.
+    static SearchArea(rect) {
+        if EmoteDetect.Learned.Has {
+            l := EmoteDetect.Learned
+            y0 := l.RelY - 0.06
+            y1 := l.RelY + l.RelH + 0.06
+            if (y0 < 0)
+                y0 := 0
+            if (y1 > 0.9)
+                y1 := 0.9
+            return {Left: rect.Left + Round(rect.Width * 0.08),
+                    Top: rect.Top + Round(rect.Height * y0),
+                    Width: Round(rect.Width * 0.84),
+                    Height: max(24, Round(rect.Height * (y1 - y0)))}
+        }
+        return {Left: rect.Left + Round(rect.Width * 0.06),
+                Top: rect.Top + Round(rect.Height * 0.03),
+                Width: Round(rect.Width * 0.88),
+                Height: Round(rect.Height * 0.55)}
+    }
+
+    static NearColor(a, b, tol) {
+        if (a < 0 || b < 0)
+            return false
+        return Abs((a & 0xFF) - (b & 0xFF)) <= tol
+            && Abs(((a >> 8) & 0xFF) - ((b >> 8) & 0xFF)) <= tol
+            && Abs(((a >> 16) & 0xFF) - ((b >> 16) & 0xFF)) <= tol
+    }
+
+    static RgbOf(color) {
+        return {R: color & 0xFF, G: (color >> 8) & 0xFF, B: (color >> 16) & 0xFF}
+    }
+
+    static ColorText(color) {
+        rgb := EmoteDetect.RgbOf(color)
+        return Format("R{:3} G{:3} B{:3}", rgb.R, rgb.G, rgb.B)
+    }
+
+    ; Sucht das Banner. Rueckgabe true/false; Messwerte stehen in den
+    ; Last*-Feldern.
+    static Scan(rect) {
+        EmoteDetect.LastFound := false
+        EmoteDetect.LastRows := 0
+        EmoteDetect.LastRunPct := 0
+        EmoteDetect.LastWhere := "keine Messung"
+        EmoteDetect.LastRelY := 0
+        EmoteDetect.LastRelH := 0
+        area := EmoteDetect.SearchArea(rect)
+        snap := MvsdScreen.Grab(area.Left, area.Top, area.Width, area.Height)
+        if !snap {
+            EmoteDetect.LastWhere := "Aufnahme fehlgeschlagen"
+            return false
+        }
         rule := EmoteDetect.Rule
-        step := max(6, Round(band.W / 80))
-        total := 0
-        rowsWithHits := 0
+        stepX := max(3, Round(area.Width / 96))
+        stepY := max(3, Round(area.Height / 44))
+        ; Zeilenweise den laengsten gleichfarbigen Lauf suchen. Der Vergleich
+        ; laeuft immer gegen die Farbe am Laufanfang, damit die Toleranz nicht
+        ; ueber die Zeile hinweg "wandert".
+        rowInfo := []
         y := 0
         while (y < snap.Height) {
-            rowHits := 0
+            runLen := 0
+            best := 0
+            runColor := -1
+            runStart := 0
+            bestStart := 0
+            bestEnd := 0
+            bestColor := -1
             x := 0
             while (x < snap.Width) {
-                if EmoteDetect.IsBannerColor(MvsdScreen.Pixel(snap, x, y), rule)
-                    rowHits++
-                x += step
+                color := MvsdScreen.Pixel(snap, x, y)
+                if (runColor >= 0 && EmoteDetect.NearColor(color, runColor, rule.Tol)) {
+                    runLen++
+                } else {
+                    runColor := color
+                    runLen := 1
+                    runStart := x
+                }
+                if (runLen > best) {
+                    best := runLen
+                    bestStart := runStart
+                    bestEnd := x
+                    bestColor := runColor
+                }
+                x += stepX
             }
-            total += rowHits
-            if (rowHits >= 3)
-                rowsWithHits++
-            y += step
+            if (best >= 3) {
+                pct := Round(100 * (bestEnd - bestStart) / snap.Width)
+                if (pct >= rule.MinRunPct)
+                    rowInfo.Push({Y: y, Pct: pct, Color: bestColor})
+            }
+            y += stepY
         }
+        snapHeight := snap.Height
         MvsdScreen.Free(snap)
-        EmoteDetect.LastHits := total
-        EmoteDetect.LastRowsWithHits := rowsWithHits
-        return total
+
+        ; Gruppiert aufeinanderfolgende Zeilen gleicher Farbe.
+        bestCount := 0
+        bestFrom := 0
+        bestTo := 0
+        i := 1
+        while (i <= rowInfo.Length) {
+            j := i
+            while (j < rowInfo.Length
+                && (rowInfo[j + 1].Y - rowInfo[j].Y) <= (stepY * 2)
+                && EmoteDetect.NearColor(rowInfo[j + 1].Color, rowInfo[i].Color, rule.Tol * 2))
+                j++
+            if ((j - i + 1) > bestCount) {
+                bestCount := j - i + 1
+                bestFrom := i
+                bestTo := j
+            }
+            i := j + 1
+        }
+        if (bestCount < rule.MinRows) {
+            EmoteDetect.LastRows := bestCount
+            EmoteDetect.LastWhere := "zu wenige zusammenhaengende Zeilen (" bestCount " von " rule.MinRows ")"
+            return false
+        }
+        first := rowInfo[bestFrom]
+        pct := first.Pct
+        ; Gelerntes Banner: Farbe muss dazu passen.
+        if EmoteDetect.Learned.Has {
+            l := EmoteDetect.Learned
+            rgb := EmoteDetect.RgbOf(first.Color)
+            if (Abs(rgb.R - l.R) > l.Tol || Abs(rgb.G - l.G) > l.Tol || Abs(rgb.B - l.B) > l.Tol) {
+                EmoteDetect.LastRows := bestCount
+                EmoteDetect.LastWhere := "Farbe weicht vom gelernten Banner ab"
+                return false
+            }
+        }
+        EmoteDetect.LastFound := true
+        EmoteDetect.LastRows := bestCount
+        EmoteDetect.LastRunPct := pct
+        EmoteDetect.LastColor := first.Color
+        EmoteDetect.LastWhere := "erkannt"
+        EmoteDetect.LastRelY := (area.Top - rect.Top + first.Y) / rect.Height
+        EmoteDetect.LastRelH := (bestCount * stepY) / rect.Height
+        return true
     }
 
-    ; Bereich, in dem das ROUND-WON-Banner liegen kann: obere Fensterhaelfte,
-    ; mittlerer horizontaler Streifen. Bewusst grosszuegig, weil das Banner je
-    ; nach Fenstergroesse und UI-Skalierung unterschiedlich sitzt.
+    ; Lernt das Banner aus dem aktuellen Bild (waehrend es sichtbar ist).
+    ; Liefert {Ok: bool, Text: Beschreibung}.
+    static Learn(rect) {
+        wasLearned := EmoteDetect.Learned.Has
+        EmoteDetect.Learned.Has := false
+        found := EmoteDetect.Scan(rect)
+        EmoteDetect.Learned.Has := wasLearned
+        if !found
+            return {Ok: false, Text: "Kein Banner gefunden (" EmoteDetect.LastWhere "). Bitte druecken, solange das Sieg-Banner sichtbar ist."}
+        rgb := EmoteDetect.RgbOf(EmoteDetect.LastColor)
+        EmoteDetect.Learned := {Has: true, R: rgb.R, G: rgb.G, B: rgb.B, Tol: 18,
+            RelY: EmoteDetect.LastRelY, RelH: EmoteDetect.LastRelH}
+        return {Ok: true, Text: "Banner gelernt: " EmoteDetect.ColorText(EmoteDetect.LastColor)
+            . ", Hoehe " EmoteDetect.LastRows " Zeilen, Position "
+            . Round(EmoteDetect.LastRelY * 100) "% von oben."}
+    }
+
+    ; Anteil der Messpunkte, die sich gegenueber der Referenz geaendert haben.
+    ; Damit wird erkannt, ob das Emote-Rad offen ist, ohne dessen Form zu raten.
+    static ChangedPct(rect, baseline, tol := 24) {
+        now := MvsdScreen.SampleGrid(rect.Left, rect.Top, rect.Width, rect.Height, 24, 14)
+        if !now || !IsObject(baseline) || now.Length != baseline.Length
+            return 0
+        diff := 0
+        for i, color in now {
+            if !EmoteDetect.NearColor(color, baseline[i], tol)
+                diff++
+        }
+        return Round(100 * diff / now.Length)
+    }
+
+    static Sample(rect) {
+        return MvsdScreen.SampleGrid(rect.Left, rect.Top, rect.Width, rect.Height, 24, 14)
+    }
+
+    ; Bereich, in dem das ROUND-WON-Banner liegen kann (nur noch fuer die
+    ; Diagnose-Rasteranzeige gedacht).
     static BannerBand(rect) {
-        return {X: rect.Left + Round(rect.Width * 0.15),
-                Y: rect.Top + Round(rect.Height * 0.05),
-                W: Round(rect.Width * 0.70),
-                H: Round(rect.Height * 0.45)}
-    }
-
-    ; Gehoert die Farbe zum gruenen Banner?
-    static IsBannerColor(color, rule) {
-        if (color < 0)
-            return false
-        r := color & 0xFF
-        g := (color >> 8) & 0xFF
-        b := (color >> 16) & 0xFF
-        if (r < rule.RMin || r > rule.RMax)
-            return false
-        if (g < rule.GMin || g > rule.GMax)
-            return false
-        if (b < rule.BMin || b > rule.BMax)
-            return false
-        ; Gruen muss klar dominieren.
-        return (g >= r + 20) && (g >= b + 15)
+        area := EmoteDetect.SearchArea(rect)
+        return {X: area.Left, Y: area.Top, W: area.Width, H: area.Height}
     }
 
     ; Findet das dunkle Emote-Panel-Menue; liefert {MinX, MinY, MaxX, MaxY, Hits} oder false.
@@ -190,7 +385,6 @@ class EmoteDetect {
                 r := color & 0xFF
                 g := (color >> 8) & 0xFF
                 b := (color >> 16) & 0xFF
-                ; dunkler Ring / dunkle Kreisflaeche
                 if (r < 70 && g < 90 && b < 70) {
                     hits++
                     if (x < minX)
@@ -212,7 +406,6 @@ class EmoteDetect {
         return {MinX: minX + band.X, MinY: minY + band.Y, MaxX: maxX + band.X, MaxY: maxY + band.Y, Hits: hits}
     }
 
-    ; Kreiszentrum + Radius aus dem erkannten Panel-Bereich.
     static PanelCenter(box) {
         cx := Round((box.MinX + box.MaxX) / 2)
         cy := Round((box.MinY + box.MaxY) / 2)
@@ -220,7 +413,6 @@ class EmoteDetect {
         return {X: cx, Y: cy, R: r}
     }
 
-    ; Klickpunkt fuer den gewaehlten Slot (Oben/Rechts/Links/Unten).
     static SlotPoint(center, radius, slot) {
         d := Round(1.06 * radius)
         switch slot {
@@ -235,17 +427,47 @@ class EmoteDetect {
         }
     }
 
-    ; Uebernimmt eine Farbregel aus der INI, falls vorhanden.
+    ; Uebernimmt Regel und gelerntes Banner aus der INI.
     static LoadRule(ini, section) {
-        names := {RMin: "BannerRMin", RMax: "BannerRMax", GMin: "BannerGMin",
-                  GMax: "BannerGMax", BMin: "BannerBMin", BMax: "BannerBMax",
-                  MinHits: "BannerMinHits", MinRows: "BannerMinRows"}
-        for key, value in names {
+        ; Alte Schluesselnamen bleiben lesbar, damit vorhandene Einstellungen
+        ; nicht wirkungslos werden.
+        try {
+            raw := IniRead(ini, section, "BannerTol", "")
+            if (raw != "" && IsInteger(raw))
+                EmoteDetect.Rule.Tol := Integer(raw)
+        }
+        for key, name in {MinRows: "BannerMinRows", MinRunPct: "BannerMinRunPct",
+                          MinHoldMs: "BannerMinHold", MinQuietMs: "BannerMinQuiet",
+                          CooldownMs: "BannerCooldown"} {
             try {
-                raw := IniRead(ini, section, value, "")
+                raw := IniRead(ini, section, name, "")
                 if (raw != "" && IsInteger(raw))
                     EmoteDetect.Rule.%key% := Integer(raw)
             }
         }
+        ; Gelerntes Banner: nur uebernehmen, wenn alle Werte da und plausibel sind.
+        try {
+            r := IniRead(ini, section, "BannerR", "")
+            g := IniRead(ini, section, "BannerG", "")
+            b := IniRead(ini, section, "BannerB", "")
+            relY := IniRead(ini, section, "BannerRelY", "")
+            relH := IniRead(ini, section, "BannerRelH", "")
+            if (r != "" && g != "" && b != "" && relY != "" && relH != "")
+                EmoteDetect.SetLearned(Integer(r), Integer(g), Integer(b), relY + 0, relH + 0)
+        }
+    }
+
+    static SetLearned(r, g, b, relY, relH) {
+        if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255 || relH <= 0 || relY < 0 || relY > 1)
+            return false
+        EmoteDetect.Learned := {Has: true, R: r, G: g, B: b, Tol: 18, RelY: relY, RelH: relH}
+        return true
+    }
+
+    static LearnText() {
+        if !EmoteDetect.Learned.Has
+            return "kein Banner angelernt - automatische Suche"
+        l := EmoteDetect.Learned
+        return Format("gelernt: R{} G{} B{}, ab {}% Hoehe", l.R, l.G, l.B, Round(l.RelY * 100))
     }
 }
