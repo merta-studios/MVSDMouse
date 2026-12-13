@@ -25,7 +25,7 @@ jobs:
       - name: Repo auschecken
         uses: actions/checkout@v4
 
-      - name: Docker-Image vorbereiten (Wine 11.0, 64-Bit-Praefix)
+      - name: Docker-Image vorbereiten (Wine + xvfb)
         run: |
           set -euxo pipefail
           {
@@ -123,17 +123,37 @@ jobs:
         run: |
           set -euxo pipefail
           mv "MVSD-Maus.neu.exe" "MVSD-Maus.exe"
-          ls -la
-
-      - name: SHA256-Prüfsumme
-        run: |
+          rm -f SHA256SUMS.exe.txt
           python3 - <<'PY'
-          import hashlib
-          digest = hashlib.sha256(open("MVSD-Maus.exe","rb").read()).hexdigest()
-          with open("SHA256SUMS.exe.txt","w") as fh:
-              fh.write("%s  MVSD-Maus.exe\n" % digest)
-          print(digest)
+          import hashlib, pathlib
+
+          # Prüfsummenliste neu aufbauen: alle Projektdateien plus die neue EXE.
+          excluded = {"SHA256SUMS.txt", "SHA256SUMS.exe.txt", "MVSD-Maus.neu.exe"}
+          files = []
+          for path in sorted(pathlib.Path(".").rglob("*")):
+              parts = path.parts
+              if not path.is_file() or ".git" in parts or parts[0] == ".github":
+                  continue
+              if path.name in excluded:
+                  continue
+              files.append(path)
+
+          lines = []
+          for path in files:
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              lines.append("%s  %s" % (digest, path.as_posix()))
+          pathlib.Path("SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("%d Dateien in SHA256SUMS.txt" % len(files))
+          for line in lines:
+              if line.endswith("  MVSD-Maus.exe"):
+                  print("EXE:", line)
           PY
+          grep -c . SHA256SUMS.txt
+          ls -la MVSD-Maus.exe
+
+      - name: Prüfsummen prüfen
+        run: |
+          sha256sum -c SHA256SUMS.txt
 
       - name: Debug-Log auf Orphan-Branch (nur bei Fehler)
         if: failure()
@@ -155,6 +175,6 @@ jobs:
           name: MVSD-Maus-exe
           path: |
             MVSD-Maus.exe
-            SHA256SUMS.exe.txt
+            SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
