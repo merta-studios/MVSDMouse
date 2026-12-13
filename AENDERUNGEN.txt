@@ -11,6 +11,8 @@ MVSD MAUS 2.2
 - Slot ist einstellbar; das Modul ist standardmäßig AUS.
 - Ohne MVSD Modus keine Wirkung. Der neue Modul-Schalter und die Slots erscheinen
   in der Oberfläche; Fensterhöhe wurde dafür erhöht.
+- Beiliegende MVSD-Maus.exe ist aus diesem Quellstand gebaut (2.2.0.0, 64-Bit);
+  Prüfsumme in SHA256SUMS.txt.
 
 Zum Update: START-HIER.txt
 

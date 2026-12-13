@@ -128,7 +128,8 @@ jobs:
           import hashlib, pathlib
 
           # Prüfsummenliste neu aufbauen: alle Projektdateien plus die neue EXE.
-          excluded = {"SHA256SUMS.txt", "SHA256SUMS.exe.txt", "MVSD-Maus.neu.exe"}
+          excluded = {"SHA256SUMS.txt", "SHA256SUMS.exe.txt", "MVSD-Maus.neu.exe",
+                      "build-output.log"}
           files = []
           for path in sorted(pathlib.Path(".").rglob("*")):
               parts = path.parts
