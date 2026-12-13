@@ -44,66 +44,39 @@ jobs:
             docker build -t mvsd-wine -f /tmp/Dockerfile.mvsd /tmp
           } 2>&1 | tee build-output.log
 
-      - name: Wine bootstrappen + Ahk2Exe kompilieren
+      - name: Wine bootstrappen + Probe
         run: |
-          set -euxo pipefail
+          set -ux
           cat > /tmp/run-container.sh <<'INNERSCRIPT'
           #!/bin/bash
-          set -euxo pipefail
-          mkdir -p /home/wineuser
-          chown -R wineuser:wineuser /home/wineuser
-          su -s /bin/bash wineuser -c "
-            export HOME=/home/wineuser
-            cd /home/wineuser
-            xvfb-run -a wine --version
-            xvfb-run -a wineboot --init
-            mkdir -p /home/wineuser/.wine/drive_c/windows
-            wget -q -O /home/wineuser/ahk.zip https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.31/AutoHotkey_2.0.31.zip
-            echo "=== zip contents ==="
-            unzip -l /home/wineuser/ahk.zip > /home/wineuser/zip-list.txt 2>&1
-            cat /home/wineuser/zip-list.txt
-            u32=$(unzip -l /home/wineuser/ahk.zip | awk 'NR>3 && $4 ~ /\.exe$/ && $4 !~ /64/{print $4}' | head -1)
-            echo "32-bit candidate: $u32"
-            if [ -n "$u32" ]; then
-              unzip -o -q /home/wineuser/ahk.zip "$u32" -d /home/wineuser/u32
-              cp /home/wineuser/u32/"$u32" /home/wineuser/.wine/drive_c/windows/AutoHotkeyU32.exe || true
-            fi
-          "
+          set -ux
+          export HOME=/home/wineuser
+          rm -rf /home/wineuser/.wine
+          xvfb-run -a wine --version
+          xvfb-run -a wineboot --init || true
+          mkdir -p /home/wineuser/.wine/drive_c/windows
           cp /work/Werkzeuge/Ahk2Exe.exe /home/wineuser/.wine/drive_c/windows/Ahk2Exe.exe
           cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
           cp /work/Quellcode/App.ico /home/wineuser/.wine/drive_c/windows/App.ico
           cp /work/Quellcode/MVSD-Maus.ahk /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk
-          rm -rf /home/wineuser/.wine/drive_c/windows/Lib
-          cp -r /work/Quellcode/Lib /home/wineuser/.wine/drive_c/windows/Lib
-          rm -f /home/wineuser/ahk.zip 2>/dev/null || true
-          rm -rf /home/wineuser/u32
-          chown -R wineuser:wineuser /home/wineuser
-          echo "=== probe: wine AutoHotkeyU32.exe (25s) ==="
-          su -s /bin/bash wineuser -c "
-            export HOME=/home/wineuser
-            cd /home/wineuser/.wine/drive_c/windows
-            timeout 25 xvfb-run -a wine AutoHotkeyU32.exe
-            echo "rc_probe1: $?"
-          "
-          echo "=== probe: wine --no-mono AutoHotkeyU32.exe (25s) ==="
-          su -s /bin/bash wineuser -c "
-            export HOME=/home/wineuser
-            cd /home/wineuser/.wine/drive_c/windows
-            timeout 25 xvfb-run -a wine --no-mono AutoHotkeyU32.exe
-            echo "rc_probe2: $?"
-          "
-          echo "=== Ahk2Exe probe ==="
-          su -s /bin/bash wineuser -c "
-            export HOME=/home/wineuser
-            cd /home/wineuser/.wine/drive_c/windows
-            timeout 90 xvfb-run -a wine --no-mono Ahk2Exe.exe \
-              /in /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk \
-              /out /work/MVSD-Maus.neu.exe \
-              /base /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe \
-              /icon /home/wineuser/.wine/drive_c/windows/App.ico \
-              /compress 0 /silent
-            echo "ahk2exe rc: $?"
-          "
+          cp /work/Werkzeuge/AutoHotkey64.exe /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe
+          echo "====== WINE VERSIONS ======"
+          wine --version
+          echo "====== NOTEPAD (64-Bit-Builtin) ======"
+          timeout 12 xvfb-run -a wine notepad.exe 2>&1 | tail -20
+          echo "notepad rc: $?"
+          echo "====== AUTOHOTKEY64 (64-Bit GUI) ======"
+          timeout 12 xvfb-run -a wine AutoHotkey64.exe 2>&1 | tail -20
+          echo "ahk64rc: $?"
+          echo "====== AHK2EXE (32-Bit GUI, silent) ======"
+          timeout 60 xvfb-run -a wine --no-mono Ahk2Exe.exe \
+            /in /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk \
+            /out /work/MVSD-Maus.neu.exe \
+            /base /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe \
+            /icon /home/wineuser/.wine/drive_c/windows/App.ico \
+            /compress 0 /silent 2>&1 | tail -40
+          echo "ahk2exe rc: $?"
+          echo "====== RESULT ======"
           ls -la /work
           INNERSCRIPT
           chmod +x /tmp/run-container.sh
