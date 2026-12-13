@@ -9,7 +9,7 @@
 #Include Lib\Emote.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.0.0
+;@Ahk2Exe-SetVersion 2.2.1.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -20,7 +20,8 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_TITLE := "MVSD Maus – Einstellungen"
+APP_VERSION := "2.2.1"
+APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 INSTALL_DIR := EnvGet("LOCALAPPDATA") "\MVSD-Maus"
 INSTALLED_EXE := INSTALL_DIR "\MVSD-Maus.exe"
@@ -104,7 +105,7 @@ if mutexError = 183 {
     if !background {
         DetectHiddenWindows(true)
         Loop 30 {
-            hwnd := WinExist(APP_TITLE " ahk_class AutoHotkeyGUI")
+            hwnd := FindRunningPanel()
             if hwnd {
                 DllCall("PostMessageW", "Ptr", hwnd, "UInt", SHOW_MESSAGE, "UPtr", 0, "Ptr", 0)
                 break
@@ -126,6 +127,63 @@ if App.Module
 Render()
 if !background
     ShowPanel()
+
+; Sucht das Einstellungsfenster einer bereits laufenden Instanz. Der Titel
+; enthaelt die Version, deshalb wird nach dem stabilen Teil gesucht: sonst
+; findet eine 2.2 die noch laufende 2.1 nicht und beendet sich still.
+FindRunningPanel() {
+    DetectHiddenWindows(true)
+    SetTitleMatchMode(2)
+    titles := ["MVSD Maus – Einstellungen", "MVSD Maus 2.2 – Einstellungen", "MVSD Maus 2.1 – Einstellungen"]
+    for title in titles {
+        hwnd := WinExist(title " ahk_class AutoHotkeyGUI")
+        if hwnd
+            return hwnd
+    }
+    return 0
+}
+
+; Beim Wechsel von 2.1 auf 2.2 liegt im Installationsordner noch die alte EXE.
+; Wird sie nicht ersetzt, startet das Programm weiterhin die alte Fassung –
+; das Fenster zeigt dann dauerhaft v2.1. Diese Routine erkennt das an der
+; Dateiversion und uebernimmt die laufende EXE.
+SyncInstalledCopy() {
+    global INSTALLED_EXE
+    if !FileExist(INSTALLED_EXE)
+        return "keine"
+    if StrLower(A_ScriptFullPath) = StrLower(INSTALLED_EXE)
+        return "gleich"
+    try {
+        oldVersion := FileGetVersion(INSTALLED_EXE)
+        newVersion := FileGetVersion(A_ScriptFullPath)
+    } catch {
+        return "unbekannt"
+    }
+    if !oldVersion || !newVersion || oldVersion = newVersion
+        return "gleich"
+    ; Nur ersetzen, wenn die laufende Fassung wirklich neuer ist.
+    if CompareVersion(newVersion, oldVersion) <= 0
+        return "aelter"
+    TryDelete(INSTALLED_EXE)
+    try FileCopy(A_ScriptFullPath, INSTALLED_EXE, true)
+    catch
+        return "fehler"
+    return "ersetzt"
+}
+
+CompareVersion(a, b) {
+    pa := StrSplit(a, ".")
+    pb := StrSplit(b, ".")
+    Loop 4 {
+        va := pa.Has(A_Index) ? Integer(pa[A_Index]) : 0
+        vb := pb.Has(A_Index) ? Integer(pb[A_Index]) : 0
+        if va > vb
+            return 1
+        if va < vb
+            return -1
+    }
+    return 0
+}
 
 HasArgument(wanted) {
     for arg in A_Args {
@@ -289,6 +347,20 @@ ActivateModule() {
         DirCreate(INSTALL_DIR)
         WriteSetting("ModuleActive", "0")
         WriteSetting("ToggleKey", App.ToggleKey)
+        ; Erst pruefen, ob hier eine Altfassung liegt. Scheitert das, wird nichts
+        ; installiert, statt still die alte EXE weiter zu starten.
+        state := SyncInstalledCopy()
+        if (state = "fehler" || state = "aelter") {
+            MsgBox("Achtung: In " INSTALL_DIR " liegt noch eine andere Fassung von MVSD-Maus.exe (installiert: "
+                . (FileExist(INSTALLED_EXE) ? FileGetVersion(INSTALLED_EXE) : "unbekannt") ", geoeffnet: " FileGetVersion(A_ScriptFullPath) ")."
+                . "`n`nDas Modul bleibt ausgeschaltet, damit nicht unbemerkt die alte Fassung laeuft. Bitte die Anwendung schliessen,"
+                . " " INSTALLED_EXE " loeschen und dann erneut aktivieren.", "MVSD Maus", "Icon!")
+            WriteSetting("ModuleActive", "0")
+            TryDelete(STARTUP_LINK)
+            App.Module := false
+            Render()
+            return
+        }
         if !IsInstalledCopy()
             FileCopy(A_ScriptFullPath, INSTALLED_EXE, true)
         CreateLinks()

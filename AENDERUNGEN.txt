@@ -1,3 +1,18 @@
+MVSD MAUS 2.2.1
+===============
+
+- Fehler behoben: Nach dem Update von 2.1 konnte das Fenster dauerhaft „v2.1“
+  anzeigen, weil beim Aktivieren weiterhin die alte installierte Kopie aus
+  %LOCALAPPDATA%\MVSD-Maus gestartet wurde. Das Programm vergleicht jetzt die
+  Dateiversion und ersetzt die alte Kopie automatisch.
+- Schutz davor: Ist die installierte Kopie neuer als die geöffnete EXE, wird die
+  Aktivierung mit einem Hinweis abgebrochen, statt still die falsche Fassung zu
+  starten.
+- Zweitstart holt das bereits laufende Fenster jetzt zuverlässig nach vorn, auch
+  wenn dort noch eine ältere Version läuft.
+- Versionsnummer steht nur noch an einer Stelle im Code und wird für Fenstertitel
+  und Anzeige im Kopfbereich verwendet.
+
 MVSD MAUS 2.2
 =============
 
