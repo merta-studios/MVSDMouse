@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.5.0
+;@Ahk2Exe-SetVersion 2.2.6.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -28,7 +28,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.5"
+APP_VERSION := "2.2.6"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -971,6 +971,10 @@ EmoteBlockEnd() {
     global App
     if !App.EmoteInFlight
         return
+    ; Sicherheitsnetz: Ein Fehler hier darf das Programm nicht mit einem
+    ; Skriptfehler-Dialog anhalten. Vorher passierte genau das, wenn eine
+    ; Variable nicht existierte - der Ablauf blieb stecken und nichts ging mehr.
+    try {
     for key in ["w", "a", "s", "d", "space"] {
         try Hotkey("*" key, "Off")
     }
@@ -982,10 +986,26 @@ EmoteBlockEnd() {
     } else if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window {
         return AbortEmoteFlow()
     }
-    App.EmotePhase3Start := A_TickCount64
+    ; A_TickCount64 existiert in AutoHotkey v2 nicht - der Zugriff warf eine
+    ; Ausnahme und brach den Emote-Ablauf genau hier ab. Das war der Grund,
+    ; warum nach dem Ausloesen nichts weiter passierte.
+    App.EmotePhase3Start := A_TickCount
     try SendEvent("{Blind}{r down}")
     App.EmoteRDown := true
     SetTimer(EmotePanelPoll, 50)
+    } catch as err {
+        ; Aufraeumen und still weiterlaufen - Tasten duerfen nicht haengen.
+        try {
+            for key in ["w", "a", "s", "d", "space"]
+                try Hotkey("*" key, "Off")
+            ReleaseEmoteR()
+            SetTimer(EmotePanelPoll, 0)
+        }
+        App.EmoteInFlight := false
+        App.EmoteArmed := true
+        try FileAppend(FormatTime() " EmoteBlockEnd: " err.Message " @ " err.Line "`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
+        return
+    }
 }
 
 EmotePanelPoll() {
@@ -1014,7 +1034,7 @@ EmotePanelPoll() {
         }
         return CleanupEmoteFlow()
     }
-    if A_TickCount64 - App.EmotePhase3Start > 2500
+    if (A_TickCount - App.EmotePhase3Start > 2500)
         return AbortEmoteFlow()
 }
 
