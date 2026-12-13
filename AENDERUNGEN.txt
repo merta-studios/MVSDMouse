@@ -1,3 +1,28 @@
+MVSD MAUS 2.2.8
+===============
+
+Behoben: Das Programm startete nicht mehr.
+- Ursache 1: "Zuruecksetzen" beendete ALLE MVSD-Maus-Prozesse - auch den gerade
+  neu gestarteten. Ergebnis: Es sah aus, als wuerde das Programm gar nicht
+  starten. Jetzt werden nur fremde Instanzen beendet.
+- Ursache 2: Der Fensteraufbau lief ungeschuetzt. Ein Fehler dort beendete das
+  Programm ohne Meldung. Jetzt wird jeder Startschritt einzeln abgesichert und
+  protokolliert.
+- Ursache 3: Die Reparatur der Altinstallation konnte den Start aufhalten, wenn
+  die Datei gesperrt blieb. Sie bricht jetzt sauber ab und laesst den Start
+  weiterlaufen.
+
+Neu: Startprotokoll
+- %TEMP%\MVSD-Start.log wird bei jedem Start neu geschrieben und zeigt, wie
+  weit der Start kommt (Argumente, Reparatur, Instanz-Pruefung, Fenster,
+  Laufzeit, Anzeige, bereit).
+- Tray-Menue: "Startprotokoll anzeigen ..." zeigt es direkt an.
+
+Neu: Notfall-Modus
+- MVSD-Maus.exe --panic beendet alte Prozesse, entfernt Autostart und die
+  installierte Kopie und setzt das Modul auf AUS. Einstellungen bleiben erhalten.
+  Damit kommt man aus jedem Zustand wieder heraus.
+
 MVSD MAUS 2.2.7
 ===============
 

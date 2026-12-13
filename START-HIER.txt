@@ -30,7 +30,7 @@ SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
 4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
 5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
-6. Im Fenster muss v2.2.7 stehen.
+6. Im Fenster muss v2.2.8 stehen.
 
 Ab 2.2.2 wird die alte installierte Kopie schon beim Start automatisch ersetzt.
 Läuft noch die alte Fassung im Hintergrund, fragt das Programm, ob es sie beenden
@@ -44,6 +44,13 @@ Wenn das Fenster weiterhin v2.1 zeigt oder sich das Programm nicht oeffnen laess
 Rechtsklick auf das Tray-Symbol von MVSD Maus -> "Zurücksetzen (Altlasten
 entfernen)". Das beendet alle laufenden Prozesse, entfernt Autostart und die
 installierte Kopie; die Einstellungen bleiben erhalten.
+
+Neu ab 2.2.8: Notfall-Modus. Wenn gar nichts mehr geht, in der Eingabeaufforderung
+oder ueber Win+R aufrufen:
+  "%LOCALAPPDATA%\..\..\..\"   -- nicht noetig: einfach die EXE mit --panic starten
+  MVSD-Maus.exe --panic
+Das beendet alte Prozesse, entfernt Autostart und installierte Kopie und setzt das
+Modul auf AUS. Danach startet das Programm wieder normal.
 
 Geht das nicht, weil kein Tray-Symbol erreichbar ist:
 Task-Manager (Strg+Umschalt+Esc) -> alle Prozesse "MVSD-Maus.exe" beenden ->

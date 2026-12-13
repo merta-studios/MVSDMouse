@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.7.0
+;@Ahk2Exe-SetVersion 2.2.8.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -28,7 +28,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.7"
+APP_VERSION := "2.2.8"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -38,15 +38,39 @@ SHUTDOWN_MESSAGE := 0x8002
 INSTALL_DIR := EnvGet("LOCALAPPDATA") "\MVSD-Maus"
 INSTALLED_EXE := INSTALL_DIR "\MVSD-Maus.exe"
 SETTINGS := INSTALL_DIR "\Einstellungen.ini"
+STARTLOG := A_Temp "\MVSD-Start.log"
 STARTUP_LINK := A_Startup "\MVSD Maus.lnk"
 STARTMENU_LINK := A_Programs "\MVSD Maus.lnk"
 
 ; Ahk2Exe startet das Skript beim Kompilieren einmal mit /iLib, um benutzte
 ; Bibliotheksfunktionen zu ermitteln. Dieser Lauf darf keine Oberfläche zeigen,
 ; sonst wartet der Compiler auf eine Bestätigung, die niemand geben kann.
+; Startprotokoll: zeigt, ob und wie weit der Start kommt. Wird bei jedem Start
+; neu geschrieben, damit ein haengender Start nachvollziehbar bleibt.
+try {
+    if FileExist(STARTLOG)
+        FileDelete(STARTLOG)
+    FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " Start " APP_VERSION
+        . " | AHK " A_AhkVersion " | Argumente: " DllCall("GetCommandLine", "Str") "`n", STARTLOG, "UTF-8")
+}
+StartStep(step) {
+    try FileAppend(FormatTime("HH:mm:ss") " " step "`n", A_Temp "\MVSD-Start.log", "UTF-8")
+}
+
 try FileAppend(A_AhkVersion " | " DllCall("GetCommandLine", "Str") "`n", A_Temp "\mvsd-start.log")
 if InStr(DllCall("GetCommandLine", "Str"), "/iLib")
     ExitApp(0)
+
+; ---------------------------------------------------------------------------
+; Notfall-Modus: --panic
+; Raeumt alles auf, was das Programm am Starten hindern kann, und startet
+; danach normal. Gedacht fuer den Fall "das Programm startet gar nicht mehr".
+; Laeuft ganz am Anfang, damit kein anderer Code davor Scheitern kann.
+; ---------------------------------------------------------------------------
+if HasArgument("--panic") {
+    try PanicCleanup()
+    ExitApp()
+}
 
 ; Start ohne gebaute EXE: kurzer Hinweis, dann beenden.
 if !A_IsCompiled && !HasArgument("--dev") {
@@ -55,6 +79,7 @@ if !A_IsCompiled && !HasArgument("--dev") {
 }
 
 background := HasArgument("--background")
+StartStep("Argumente gelesen (background=" background ")")
 
 emoteSlotRaw := ReadSetting("EmoteSlot", "top")
 App := {
@@ -106,10 +131,12 @@ if background && !App.Module {
 ; %LOCALAPPDATA%\MVSD-Maus\MVSD-Maus.exe belegen und sich nicht mehr bedienen
 ; lassen (Fenster laesst sich nicht mehr oeffnen). Dann wird sie beendet und
 ; durch diese Fassung ersetzt, ohne dass der Benutzer etwas tun muss.
+StartStep("Reparaturpruefung")
 if A_IsCompiled && !IsInstalledCopy() {
     try RepairBlockingInstall()
 }
 
+StartStep("Instanz-Pruefung")
 App.Mutex := DllCall("CreateMutexW", "Ptr", 0, "Int", false, "Str", "Local\MVSDMaus_v2_OneInstance", "Ptr")
 mutexError := A_LastError
 if !App.Mutex {
@@ -151,14 +178,33 @@ OnMessage(SHOW_MESSAGE, ShowPanelMessage)
 ; Eine neuere Fassung moechte diesen Prozess uebernehmen. Sauber beenden,
 ; damit Tasten freigegeben werden und die Datei nicht gesperrt bleibt.
 OnMessage(SHUTDOWN_MESSAGE, ShutdownMessage)
-CreatePanel()
-CreateTray()
-App.Toast := MvsdToast()
-if App.Module
-    StartRuntime()
-Render()
+StartStep("Fenster aufbauen")
+try {
+    CreatePanel()
+} catch as err {
+    try FileAppend(FormatTime() " CreatePanel: " err.Message " (Zeile " err.Line ")`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
+    MsgBox("Die Oberfläche konnte nicht aufgebaut werden.`n`n" err.Message "`nZeile " err.Line
+        . "`n`nBitte den Inhalt von " A_Temp "\MVSD-Fehler.log melden.", "MVSD Maus", "Icon!")
+    ExitApp(1)
+}
+StartStep("Tray aufbauen")
+try CreateTray()
+catch as err
+    try FileAppend(FormatTime() " CreateTray: " err.Message " (Zeile " err.Line ")`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
+try App.Toast := MvsdToast()
+StartStep("Laufzeit")
+if App.Module {
+    try {
+        StartRuntime()
+    } catch as err {
+        try FileAppend(FormatTime() " StartRuntime: " err.Message " (Zeile " err.Line ")`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
+    }
+}
+try Render()
+StartStep("Oberflaeche anzeigen")
 if !background
-    ShowPanel()
+    try ShowPanel()
+StartStep("bereit")
 
 ; Sucht das Einstellungsfenster einer bereits laufenden Instanz. Der Titel
 ; enthaelt die Version, deshalb wird nach dem stabilen Teil gesucht: sonst
@@ -232,9 +278,11 @@ RepairBlockingInstall() {
 
     ; Laufende Prozesse der installierten Kopie beenden. Nur die eigenen:
     ; Pfad muss auf INSTALLED_EXE zeigen.
+    StartStep("Reparatur: alte Prozesse beenden")
     TerminateByPath(INSTALLED_EXE, 2500)
 
     ; Jetzt ist die Datei frei und kann ersetzt werden.
+    StartStep("Reparatur: Datei ersetzen")
     Loop 12 {
         TryDelete(INSTALLED_EXE)
         if !FileExist(INSTALLED_EXE)
@@ -243,10 +291,13 @@ RepairBlockingInstall() {
     }
     try {
         FileCopy(A_ScriptFullPath, INSTALLED_EXE, true)
-    } catch {
+    } catch as err {
+        ; Kein Startabbruch: Der Benutzer kann das Programm trotzdem oeffnen,
+        ; nur die installierte Kopie bleibt alt. Das wird protokolliert.
+        try FileAppend(FormatTime() " RepairBlockingInstall: " err.Message "`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
         return false
     }
-    ; Einstellungen bleiben erhalten; Autostart-Verknuespfung neu setzen, damit
+    ; Einstellungen bleiben erhalten; Autostart-Verknuepfung neu setzen, damit
     ; sie auf die ersetzte Datei zeigt.
     try {
         if FileExist(STARTUP_LINK) {
@@ -258,6 +309,55 @@ RepairBlockingInstall() {
     ; Hinweis an den Benutzer - ohne Dialog, der den Start blockieren koennte.
     try TrayTip("MVSD Maus " APP_VERSION, "Die alte Fassung " oldVersion " wurde beendet und ersetzt.")
     return true
+}
+
+; Notfall-Aufraeumen (Aufruf: MVSD-Maus.exe --panic).
+; Beendet fremde Instanzen, entfernt Autostart und die installierte Kopie und
+; setzt das Modul auf AUS. Einstellungen bleiben erhalten.
+; Zweck: Aus einem Zustand herauskommen, in dem das Programm nicht mehr startet.
+PanicCleanup() {
+    global INSTALLED_EXE, STARTUP_LINK, STARTMENU_LINK, SETTINGS
+    killed := KillOtherInstances(1200)
+    TryDelete(STARTUP_LINK)
+    TryDelete(STARTMENU_LINK)
+    ; Einstellungen: Modul aus, sonst startet es gleich wieder in den Hintergrund.
+    try IniWrite("0", SETTINGS, "MVSD-Maus", "ModuleActive")
+    ; Installierte Kopie entfernen.
+    Loop 20 {
+        TryDelete(INSTALLED_EXE)
+        if !FileExist(INSTALLED_EXE)
+            break
+        Sleep(200)
+    }
+    removed := !FileExist(INSTALLED_EXE)
+    MsgBox("MVSD Maus wurde zurueckgesetzt.`n`n"
+        . "Beendete alte Prozesse: " killed "`n"
+        . "Installierte Kopie entfernt: " (removed ? "ja" : "nein - bitte als Administrator wiederholen") "`n"
+        . "Autostart entfernt: ja`n`n"
+        . "Du kannst das Programm jetzt normal starten und neu aktivieren.", "MVSD Maus – Notfall", "Iconi")
+}
+
+; Beendet alle MVSD-Maus-Prozesse ausser dem eigenen.
+; Frueher beendete das Zuruecksetzen auch den gerade neu gestarteten Prozess -
+; dadurch startete das Programm scheinbar gar nicht mehr.
+KillOtherInstances(waitMs := 1500) {
+    pidSelf := DllCall("GetCurrentProcessId")
+    killed := 0
+    try {
+        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
+            if (proc.ProcessId = pidSelf)
+                continue
+            try {
+                ProcessClose(proc.ProcessId)
+                killed++
+            }
+        }
+    } catch {
+        ; WMI nicht verfuegbar: nichts tun, der Aufrufer raeumt anders auf.
+    }
+    if (killed)
+        Sleep(waitMs)
+    return killed
 }
 
 ; Beendet alle Prozesse, deren Dateipfad exakt dem angegebenen entspricht.
@@ -462,6 +562,7 @@ CreateTray() {
     A_TrayMenu.ClickCount := 2
     A_TrayMenu.Add("Modul deaktivieren und beenden", (*) => DisableModule())
     A_TrayMenu.Add()
+    A_TrayMenu.Add("Startprotokoll anzeigen …", ShowStartLog)
     A_TrayMenu.Add("Zurücksetzen (Altlasten entfernen) …", EmergencyReset)
     A_TrayMenu.Add("Deinstallieren …", Uninstall)
 }
@@ -609,6 +710,16 @@ ActivateModule() {
     }
 }
 
+; Zeigt das Startprotokoll - praktisch, wenn unklar ist, wo der Start haengt.
+ShowStartLog(*) {
+    global STARTLOG
+    text := ""
+    try text := FileRead(STARTLOG, "UTF-8")
+    if (text = "")
+        text := "Kein Protokoll vorhanden (" STARTLOG ")."
+    MsgBox(text "`n`nDatei: " STARTLOG, "MVSD Maus – Startprotokoll", "Iconi")
+}
+
 ; Rettung, wenn eine alte Fassung das Programm blockiert: beendet alle
 ; MVSD-Maus-Prozesse, entfernt Autostart und die installierte Kopie.
 ; Einstellungen bleiben erhalten. Danach startet das Programm neu.
@@ -620,22 +731,10 @@ EmergencyReset(*) {
         . "Deine Einstellungen bleiben erhalten. Roblox und andere Dateien werden nicht angefasst.`n`n"
         . "Danach ist das Programm wieder startbar.", "MVSD Maus zurücksetzen", "YesNo Icon? Default2") != "Yes"
         return
-    ; Erst die eigenen Tasten freigeben, dann alle Prozesse beenden.
+    ; Erst die eigenen Tasten freigeben, dann die fremden Prozesse beenden.
     try StopRuntime()
     TryDelete(STARTUP_LINK)
-    pidSelf := DllCall("GetCurrentProcessId")
-    killed := 0
-    try {
-        for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='MVSD-Maus.exe'") {
-            if (proc.ProcessId = pidSelf)
-                continue
-            try {
-                ProcessClose(proc.ProcessId)
-                killed++
-            }
-        }
-    }
-    Sleep(400)
+    killed := KillOtherInstances()
     ; Installierte Kopie entfernen - ein Neustart richtet sie frisch ein.
     Loop 10 {
         TryDelete(INSTALLED_EXE)
