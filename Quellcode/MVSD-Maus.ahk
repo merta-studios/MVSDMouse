@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.4.0.0
+;@Ahk2Exe-SetVersion 2.5.0.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -32,7 +32,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.4.0"
+APP_VERSION := "2.5.0"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -165,12 +165,20 @@ App := {
     EmoteEnabled: ReadSetting("EmoteEnabled", "0") = "1",
     EmoteSlot: emoteSlotRaw,
     EmoteArmed: true,
+    EmoteSeen: false,
+    EmoteSeenAt: 0,
+    EmoteLastAt: 0,
+    EmoteRadBase: 0,
+    EmotePausedUntil: 0,
+    EmoteBaseline: 0,
+    EmoteStep: "idle",
+    EmoteQuietSince: 0,
     EmoteInFlight: false,
     EmoteRDown: false,
     EmoteCursorSet: false,
     EmoteCursor: {X: 0, Y: 0},
-    EmotePhase3Start: 0,
-    EmoteLastHits: 0,
+    EmotePhase2Start: 0,
+    EmoteClickedAt: 0,
     EmoteLastRows: 0,
     EmotePolls: 0,
     EmoteManualRun: false,
@@ -472,7 +480,7 @@ RepairBlockingInstall() {
 
 ; Liefert die Prozess-IDs aller ANDEREN laufenden MVSD-Maus-Prozesse.
 ;
-; Wichtig: Frueher lief das ueber WMI (ComObjGet("winmgmts:")). Das kann den
+; Wichtig: Frueher lief das ueber die Windows-Verwaltung (WMI). Das kann den
 ; Aufrufer blockieren - WMI startet bei Bedarf einen Dienst und wartet darauf.
 ; Genau daran blieb der Start haengen. Diese Fassung nutzt die native
 ; Toolhelp-API: sie antwortet sofort, ohne Dienst, ohne COM.
@@ -740,6 +748,8 @@ CreateTray() {
     A_TrayMenu.Add()
     A_TrayMenu.Add("Fenster wiederherstellen", RestoreWindow)
     A_TrayMenu.Add("Startprotokoll anzeigen …", ShowStartLog)
+    A_TrayMenu.Add("Emote-Ablauf anzeigen …", ShowEmoteLog)
+    A_TrayMenu.Add("Sieg-Banner anlernen (Strg+Umschalt+F7)", EmoteLearn)
     A_TrayMenu.Add("Fehlerprotokoll anzeigen …", ShowErrorLog)
     A_TrayMenu.Add("Zurücksetzen (Altlasten entfernen) …", EmergencyReset)
     A_TrayMenu.Add("Deinstallieren …", Uninstall)
@@ -967,6 +977,16 @@ ShowErrorLog(*) {
     MsgBox(text "`n`nDatei: " path, "MVSD Maus – Fehlerprotokoll", "Iconi")
 }
 
+; Zeigt das Emote-Protokoll: welcher Schritt lief, was gemessen wurde.
+ShowEmoteLog(*) {
+    path := A_Temp "\MVSD-Ablauf.log"
+    text := ""
+    try text := FileRead(path, "UTF-8")
+    if (text = "")
+        text := "Noch kein Emote-Ablauf protokolliert (" path ")."
+    MsgBox(text "`n`nDatei: " path, "MVSD Maus – Emote-Ablauf", "Iconi")
+}
+
 ; Zeigt das Startprotokoll - praktisch, wenn unklar ist, wo der Start haengt.
 ShowStartLog(*) {
     global STARTLOG
@@ -1105,6 +1125,7 @@ StartRuntime() {
     ; Diagnose und Testablauf: bewusst auf Tastenkombinationen, die im Spiel
     ; nicht vorkommen.
     Hotkey("$^+F9", EmoteDiagnose, "On")
+    Hotkey("$^+F7", EmoteLearn, "On")
     Hotkey("$^+F10", EmoteManual, "On")
     Hotkey("$^+F11", EmoteTest, "On")
     App.Runtime := true
@@ -1134,6 +1155,10 @@ StopRuntime() {
         Hotkey("$*LButton Up", "Off")
         HotIf()
         Hotkey("$^+F12", "Off")
+        Hotkey("$^+F7", "Off")
+        Hotkey("$^+F9", "Off")
+        Hotkey("$^+F10", "Off")
+        Hotkey("$^+F11", "Off")
     } finally {
         HotIf()
         App.Runtime := false
@@ -1227,32 +1252,52 @@ EmoteCheck() {
     }
 }
 
+; Wird vom 100-ms-Takt (WatchFocus) aufgerufen.
 EmoteCheckInner() {
     global App
+    ; Mitten im Ablauf nicht erneut ausloesen.
+    if App.EmoteInFlight
+        return
     hwnd := App.Mode.Window
     if !hwnd || MvsdWindows.Foreground() != hwnd
+        return
+    now := A_TickCount
+    if (App.EmotePausedUntil && now < App.EmotePausedUntil)
         return
     rect := EmoteDetect.ClientOf(hwnd)
     if !rect
         return
-    hits := EmoteDetect.BannerHits(rect)
-    rows := EmoteDetect.LastRowsWithHits
-    App.EmoteLastHits := hits
-    App.EmoteLastRows := rows
+    found := EmoteDetect.Scan(rect)
     App.EmotePolls++
-    ; Zwei Bedingungen: genug Treffer UND das Muster verteilt sich ueber
-    ; mehrere Zeilen. Ein einzelner gruener Fleck genuegt damit nicht.
-    if (hits < EmoteDetect.Rule.MinHits || rows < EmoteDetect.Rule.MinRows) {
-        App.EmoteArmed := true
-        return
+    App.EmoteLastRows := EmoteDetect.LastRows
+    if found {
+        ; Muster muss mehrere Messungen stehen - ein einzelner Treffer (z. B.
+        ; gruener Busch beim Vorbeilaufen) loest nichts aus.
+        if !App.EmoteSeen {
+            App.EmoteSeen := true
+            App.EmoteSeenAt := now
+            return
+        }
+        if (now - App.EmoteSeenAt < EmoteDetect.Rule.MinHoldMs)
+            return
+        ; Nach einem Emote erst wieder scharf, wenn das Banner eine Weile weg
+        ; war und die Sperrzeit vorbei ist.
+        if !App.EmoteArmed
+            return
+        if (App.EmoteLastAt && now - App.EmoteLastAt < EmoteDetect.Rule.CooldownMs)
+            return
+        App.EmoteArmed := false
+        App.EmoteSeen := false
+        App.EmoteLastAt := now
+        LogEmoteTrace("Sieg-Banner erkannt (" EmoteDetect.LastRows " Zeilen, "
+            . EmoteDetect.LastRunPct "% Breite, " EmoteDetect.ColorText(EmoteDetect.LastColor) ") - Emote wird ausgeloest")
+        EmoteStart()
+    } else {
+        App.EmoteSeen := false
+        ; Ruhephase: Banner ist laenger weg -> wieder scharf.
+        if !App.EmoteArmed && (!App.EmoteLastAt || now - App.EmoteLastAt >= EmoteDetect.Rule.MinQuietMs)
+            App.EmoteArmed := true
     }
-    if !App.EmoteArmed
-        return
-    ; Wird das Emote-Panel bereits manuell angezeigt, hier nicht starten.
-    if EmoteDetect.PanelBBox(rect)
-        return
-    App.EmoteArmed := false
-    EmoteStart()
 }
 
 ; Diagnose der Erkennung: schreibt Farbmuster und Treffer in eine Datei und
@@ -1271,9 +1316,49 @@ EmoteDiagnose(*) {
     result := MvsdDiag.Save(hwnd)
     MsgBox("Diagnose erstellt:`n`n" result.Path
         . "`n`nDer Text liegt auch in der Zwischenablage - einfach hier einfuegen."
-        . "`n`nTreffer: " App.EmoteLastHits "  Zeilen: " App.EmoteLastRows
-        . "`n(Rule: " EmoteDetect.Rule.MinHits " Treffer / " EmoteDetect.Rule.MinRows " Zeilen)",
+        . "`n`nMessung: " (EmoteDetect.LastFound ? "BANNER ERKANNT" : "nicht erkannt")
+        . " - " EmoteDetect.LastWhere
+        . "`nZeilen: " EmoteDetect.LastRows " von noetig " EmoteDetect.Rule.MinRows
+        . " / Breite: " EmoteDetect.LastRunPct "% von noetig " EmoteDetect.Rule.MinRunPct "%"
+        . "`n" EmoteDetect.LearnText(),
         "MVSD Maus – Diagnose", "Iconi")
+}
+
+; Lernt das echte Sieg-Banner an: einmal druecken, waehrend es sichtbar ist.
+; Danach sucht die Erkennung nur an dieser Stelle nach genau dieser Farbe.
+EmoteLearn(*) {
+    global App, SETTINGS
+    hwnd := 0
+    if App.Mode.On && App.Mode.Window && MvsdWindows.Foreground() = App.Mode.Window
+        hwnd := App.Mode.Window
+    else if MvsdWindows.Foreground() && MvsdWindows.Foreground() != A_ScriptHwnd
+        hwnd := MvsdWindows.Foreground()
+    if !hwnd {
+        MsgBox("Bitte zuerst das Roblox-Fenster aktivieren und dann Strg+Umschalt+F7 druecken, solange das Sieg-Banner sichtbar ist.", "MVSD Maus - Banner anlernen", "Iconi")
+        return
+    }
+    rect := EmoteDetect.ClientOf(hwnd)
+    if !rect {
+        MsgBox("Das Fenster konnte nicht gelesen werden.", "MVSD Maus - Banner anlernen", "Icon!")
+        return
+    }
+    result := EmoteDetect.Learn(rect)
+    if !result.Ok {
+        MsgBox(result.Text, "MVSD Maus - Banner anlernen", "Icon!")
+        return
+    }
+    l := EmoteDetect.Learned
+    try {
+        IniWrite(l.R, SETTINGS, "MVSD-Maus", "BannerR")
+        IniWrite(l.G, SETTINGS, "MVSD-Maus", "BannerG")
+        IniWrite(l.B, SETTINGS, "MVSD-Maus", "BannerB")
+        IniWrite(l.RelY, SETTINGS, "MVSD-Maus", "BannerRelY")
+        IniWrite(l.RelH, SETTINGS, "MVSD-Maus", "BannerRelH")
+    } catch as err
+        LogEmoteError("Banner anlernen speichern", err)
+    App.EmoteArmed := true
+    App.EmoteSeen := false
+    MsgBox(result.Text "`n`nDie Erkennung sucht jetzt nur noch an dieser Stelle nach dieser Farbe.", "MVSD Maus - Banner anlernen", "Iconi")
 }
 
 ; Manueller Ausloeser: fuehrt den Emote-Ablauf ohne Farberkennung aus.
@@ -1324,17 +1409,57 @@ LogEmoteTrace(text) {
     try FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " " text "`n", A_Temp "\MVSD-Ablauf.log", "UTF-8")
 }
 
-EmoteBlockKey(*) {
-    ; Leerhandler: die Taste wird damit geblockt (suppress).
+; Tasten tatsaechlich sperren.
+; Wichtig: Die Sperre laeuft ueber HotIf. Ohne eigene Bedingung werden die
+; Tasten in JEDEM Fenster geschluckt - auch im Browser. Und ein bereits
+; gehaltener Tastendruck kommt ohne "~" nicht mehr als "up" an, die Figur
+; laeuft dann weiter. Deshalb: "~" (durchreichen) + "up" (Loslassen erzwingen).
+SuppressMoveKeys(on) {
+    static keys := ["w", "a", "s", "d", "space"]
+    for key in keys {
+        for suffix in ["", " up"] {
+            try {
+                HotIf(AlwaysActive)
+                if on
+                    Hotkey("*" key suffix, EmoteBlockKey, "On")
+                else
+                    Hotkey("*" key suffix, "Off")
+                HotIf()
+            }
+        }
+    }
+    if !on {
+        ; Nach dem Entsperren sicherstellen, dass keine Taste als gedrueckt
+        ; haengen bleibt.
+        try SendEvent("{Blind}{w up}{a up}{s up}{d up}{space up}")
+    }
 }
 
+AlwaysActive(*) {
+    return true
+}
+
+; Leerhandler: die Taste wird damit geblockt (suppress).
+EmoteBlockKey(*) {
+}
+
+; Ablauf in drei Stufen, damit er nicht im Spiel haengen bleibt:
+;   1. Taste R druecken (Emote-Rad oeffnen)
+;   2. Rad wirklich warten: Bild muss sich sichtbar geaendert haben
+;   3. Erst dann den gewaehlten Slot anklicken
+; Bleibt eine Stufe aus, wird abgebrochen und R wieder freigegeben - es wird
+; nie "blind" geklickt.
 EmoteStart(suppressKeys := true, manual := false) {
     global App
     App.EmoteInFlight := true
     App.EmoteSuppress := suppressKeys
     App.EmoteManualRun := manual
-    App.EmoteTargetWindow := MvsdWindows.Foreground()
+    App.EmoteStep := "vorbereiten"
+    App.EmoteClickedAt := 0
+    App.EmoteRDown := false
     App.EmoteCursorSet := false
+    App.EmoteRadBase := 0
+    App.EmoteTargetWindow := MvsdWindows.Foreground()
     try {
         point := Buffer(8, 0)
         if DllCall("GetCursorPos", "Ptr", point) {
@@ -1344,57 +1469,54 @@ EmoteStart(suppressKeys := true, manual := false) {
     } catch {
         App.EmoteCursorSet := false
     }
-    ; Gehaltene Bewegungstasten sofort beenden – sonst waere keine Sperre noetig.
+    ; Gehaltene Bewegungstasten beenden - sonst laeuft die Spielfigur weiter,
+    ; waehrend das Rad offen ist.
     try SendEvent("{Blind}{w up}{a up}{s up}{d up}{space up}")
+    ; Sicherheitsnetz unabhaengig vom Ablauf: Tasten werden nach spaetestens
+    ; 15 s immer freigegeben, egal in welchem Schritt etwas schiefgeht.
+    SetTimer(EmoteSafetyRelease, -15000)
     if suppressKeys {
-        for key in ["w", "a", "s", "d", "space"] {
-            try Hotkey("*" key, EmoteBlockKey, "On")
+        SuppressMoveKeys(true)
+    }
+    try {
+        ; Beim manuellen Ausloeser genuegt ein Roblox-Fenster im Vordergrund;
+        ; ein laufender MVSD-Modus ist dafuer nicht noetig (z. B. in der Lobby).
+        if manual {
+            if !MvsdWindows.IsRoblox(MvsdWindows.Foreground())
+                throw Error("Roblox ist nicht im Vordergrund")
+        } else if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window {
+            throw Error("Modus oder Fenster nicht mehr aktiv")
         }
-        SetTimer(EmoteBlockEnd, -1500)
-    } else {
-        EmoteBlockEnd()
+        OpenEmoteWheel()
+        App.EmotePhase2Start := A_TickCount
+        SetTimer(EmotePanelPoll, 50)
+    } catch as err {
+        LogEmoteTrace("Abgebrochen beim Oeffnen: " err.Message)
+        AbortEmoteFlow()
     }
 }
 
-EmoteBlockEnd() {
+; Gibt die Tasten nach spaetestens 15 s frei, falls der Ablauf haengt.
+EmoteSafetyRelease() {
     global App
     if !App.EmoteInFlight
         return
-    ; Sicherheitsnetz: Ein Fehler hier darf das Programm nicht mit einem
-    ; Skriptfehler-Dialog anhalten. Vorher passierte genau das, wenn eine
-    ; Variable nicht existierte - der Ablauf blieb stecken und nichts ging mehr.
-    try {
-    for key in ["w", "a", "s", "d", "space"] {
-        try Hotkey("*" key, "Off")
-    }
-    ; Beim manuellen Ausloeser genuegt ein Roblox-Fenster im Vordergrund; ein
-    ; laufender MVSD-Modus ist dafuer nicht noetig (z. B. in der Lobby).
-    if App.EmoteManualRun {
-        if !MvsdWindows.IsRoblox(MvsdWindows.Foreground())
-            return AbortEmoteFlow()
-    } else if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window {
-        return AbortEmoteFlow()
-    }
-    ; A_TickCount64 existiert in AutoHotkey v2 nicht - der Zugriff warf eine
-    ; Ausnahme und brach den Emote-Ablauf genau hier ab. Das war der Grund,
-    ; warum nach dem Ausloesen nichts weiter passierte.
-    App.EmotePhase3Start := A_TickCount
+    LogEmoteTrace("Sicherheitsfreigabe: Ablauf dauerte zu lange und wurde beendet")
+    AbortEmoteFlow()
+}
+
+; Oeffnet das Rad und merkt sich das Bild VOR dem Oeffnen (Vergleichsbasis).
+OpenEmoteWheel() {
+    global App
+    App.EmoteStep := "Rad oeffnen"
+    rect := EmoteDetect.ClientOf(App.EmoteTargetWindow)
+    if rect
+        App.EmoteRadBase := EmoteDetect.Sample(rect)
     try SendEvent("{Blind}{r down}")
     App.EmoteRDown := true
-    SetTimer(EmotePanelPoll, 50)
-    } catch as err {
-        ; Aufraeumen und still weiterlaufen - Tasten duerfen nicht haengen.
-        try {
-            for key in ["w", "a", "s", "d", "space"]
-                try Hotkey("*" key, "Off")
-            ReleaseEmoteR()
-            SetTimer(EmotePanelPoll, 0)
-        }
-        App.EmoteInFlight := false
-        App.EmoteArmed := true
-        try FileAppend(FormatTime() " EmoteBlockEnd: " err.Message " @ " err.Line "`n", A_Temp "\MVSD-Fehler.log", "UTF-8")
-        return
-    }
+    Sleep(80)
+    try SendEvent("{Blind}{r up}")
+    App.EmoteRDown := false
 }
 
 EmotePanelPoll() {
@@ -1404,7 +1526,6 @@ EmotePanelPoll() {
     try {
         EmotePanelPollInner()
     } catch as err {
-        ; Ein Fehler darf den Ablauf nicht mit einem Dialog anhalten.
         LogEmoteError("EmotePanelPoll", err)
         AbortEmoteFlow()
     }
@@ -1414,28 +1535,63 @@ EmotePanelPollInner() {
     global App
     target := App.EmoteTargetWindow
     if App.EmoteManualRun {
-        if !MvsdWindows.IsRoblox(MvsdWindows.Foreground())
+        if !MvsdWindows.IsRoblox(MvsdWindows.Foreground()) {
+            LogEmoteTrace("Abgebrochen: Roblox nicht mehr im Vordergrund")
             return AbortEmoteFlow()
+        }
         target := MvsdWindows.Foreground()
     } else if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window {
+        LogEmoteTrace("Abgebrochen: Modus/Fenster nicht mehr aktiv")
         return AbortEmoteFlow()
     }
     rect := EmoteDetect.ClientOf(target)
-    if !rect
+    if !rect {
+        LogEmoteTrace("Abgebrochen: Fenster nicht lesbar")
         return AbortEmoteFlow()
-    panel := EmoteDetect.PanelBBox(rect)
-    if panel {
-        center := EmoteDetect.PanelCenter(panel)
-        point := EmoteDetect.SlotPoint(center, center.R, App.EmoteSlot)
+    }
+    elapsed := A_TickCount - App.EmotePhase2Start
+    changed := 0
+    if App.EmoteRadBase
+        changed := EmoteDetect.ChangedPct(rect, App.EmoteRadBase)
+    ; Ab 400 ms zaehlt zusaetzlich das klassische Panel-Muster als Beweis.
+    panel := 0
+    if (elapsed > 400) {
+        panel := EmoteDetect.PanelBBox(rect)
+        if panel
+            changed := max(changed, 40)
+    }
+    if (changed >= 35) {
+        ; Rad ist offen: kurz warten, bis die Auswahl ruhig steht, dann klicken.
+        if !App.EmoteClickedAt
+            App.EmoteClickedAt := A_TickCount
+        if (A_TickCount - App.EmoteClickedAt < 140)
+            return
+        App.EmoteStep := "Slot anklicken"
+        if panel {
+            center := EmoteDetect.PanelCenter(panel)
+            point := EmoteDetect.SlotPoint(center, center.R, App.EmoteSlot)
+        } else {
+            ; Ohne erkanntes Panel: Radmitte = Fenstermitte, Radius aus der
+            ; Fensterhoehe. Immer noch besser als ein Klick irgendwohin.
+            center := {X: rect.Left + Round(rect.Width / 2),
+                       Y: rect.Top + Round(rect.Height / 2),
+                       R: Round(rect.Height * 0.18)}
+            point := EmoteDetect.SlotPoint(center, center.R, App.EmoteSlot)
+        }
+        LogEmoteTrace("Rad offen (Bildaenderung " changed "%) - Klick auf "
+            . App.EmoteSlot " bei " point.X "," point.Y)
         try {
             DllCall("SetCursorPos", "Int", point.X, "Int", point.Y)
+            Sleep(40)
             SendEvent("{Blind}{LButton down}{LButton up}")
-            Sleep(30)
+            Sleep(40)
         }
         return CleanupEmoteFlow()
     }
-    if (A_TickCount - App.EmotePhase3Start > 2500)
+    if (elapsed > 1800) {
+        LogEmoteTrace("Abgebrochen: Emote-Rad hat sich nicht geoeffnet (Bildaenderung " changed "%)")
         return AbortEmoteFlow()
+    }
 }
 
 ReleaseEmoteR() {
@@ -1457,11 +1613,18 @@ RestoreEmoteCursor() {
 CleanupEmoteFlow() {
     global App
     SetTimer(EmotePanelPoll, 0)
-    for key in ["w", "a", "s", "d", "space"] {
-        try Hotkey("*" key, "Off")
-    }
+    App.EmoteClickedAt := 0
+    App.EmoteRadBase := 0
+    App.EmoteStep := "fertig"
+    SetTimer(EmoteSafetyRelease, 0)
+    SuppressMoveKeys(false)
     ReleaseEmoteR()
     RestoreEmoteCursor()
+    ; Kurz pausieren: Das Banner steht oft noch sekundenlang da, nachdem der
+    ; Emote durch ist. Ohne Pause wuerde sofort erneut ausgeloest.
+    App.EmotePausedUntil := A_TickCount + 3000
+    App.EmoteArmed := true
+    App.EmoteManualRun := false
     App.EmoteInFlight := false
 }
 
@@ -1470,9 +1633,11 @@ AbortEmoteFlow() {
     if !App.EmoteInFlight
         return
     SetTimer(EmotePanelPoll, 0)
-    for key in ["w", "a", "s", "d", "space"] {
-        try Hotkey("*" key, "Off")
-    }
+    App.EmoteClickedAt := 0
+    App.EmoteRadBase := 0
+    App.EmoteStep := "abgebrochen"
+    SetTimer(EmoteSafetyRelease, 0)
+    SuppressMoveKeys(false)
     ReleaseEmoteR()
     RestoreEmoteCursor()
     App.EmoteArmed := true

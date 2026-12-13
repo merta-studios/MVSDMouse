@@ -30,12 +30,26 @@ class MvsdDiag {
             MvsdScreen.Free(snap)
         }
         out.Push("")
-        out.Push("1) Suchbereich des Banners (15-85 % Breite, 5-50 % Hoehe)")
+        out.Push("1) Suchbereich des Banners (gelernt/automatisch)")
         for line in MvsdDiag.Grid(rect)
             out.Push(line)
-        hits := EmoteDetect.BannerHits(rect)
-        out.Push("   Treffer: " hits "  Zeilen mit Treffern: " EmoteDetect.LastRowsWithHits
-            . "  (noetig: " EmoteDetect.Rule.MinHits " Treffer / " EmoteDetect.Rule.MinRows " Zeilen)")
+        found := EmoteDetect.Scan(rect)
+        out.Push("   Ergebnis: " (found ? "BANNER ERKANNT" : "nicht erkannt")
+            . "  (" EmoteDetect.LastWhere ")")
+        out.Push("   Zeilen: " EmoteDetect.LastRows " von noetig " EmoteDetect.Rule.MinRows
+            . "   Breite: " EmoteDetect.LastRunPct "% von noetig " EmoteDetect.Rule.MinRunPct "%")
+        if (EmoteDetect.LastRows > 0)
+            out.Push("   Farbe des Laufs: " EmoteDetect.ColorText(EmoteDetect.LastColor))
+        out.Push("   Banner-Lage: " EmoteDetect.LearnText())
+        out.Push("")
+        out.Push("1b) Bewegung im Bild (Emote-Rad-Erkennung)")
+        base := EmoteDetect.Sample(rect)
+        if base {
+            Sleep(400)
+            out.Push("   Aenderung nach 400 ms: " EmoteDetect.ChangedPct(rect, base) "% (Ausloeser: 35 %)")
+        } else {
+            out.Push("   Messung nicht moeglich")
+        }
         out.Push("")
         out.Push("2) Haeufigste Farben im Suchbereich")
         for line in MvsdDiag.TopColors(rect, 9)
@@ -82,6 +96,8 @@ class MvsdDiag {
         r := color & 0xFF
         g := (color >> 8) & 0xFF
         b := (color >> 16) & 0xFF
+        ; "G" = flaechig farbig (Kandidat fuer das Banner), nicht nur "gruen":
+        ; ein Banner kann je nach Karte auch andersfarbig sein.
         if (g > 60 && g > r + 20 && g > b + 15)
             return "G"
         if (r < 70 && g < 90 && b < 70)

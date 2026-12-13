@@ -1,3 +1,45 @@
+MVSD MAUS 2.5.0
+===============
+
+Emote-Modul neu gebaut. Es hat vorher mitten in der Runde ausgeloest, beim
+echten Sieg aber nicht, und wenn es ausloeste, wurde kein Emote gewaehlt.
+Das waren drei Fehler im Ablauf, nicht drei Einstellungen:
+
+1) Falsches Ausloesen mitten im Spiel
+   Die Erkennung zaehlte einzelne gruene Bildpunkte in einem riesigen Bereich
+   (85 % der Breite, die halbe Hoehe). Gruene Buesche, Gras und Farne lieferten
+   damit genug "Treffer" - ohne jedes Banner. Neu: gesucht wird ein flaechiges,
+   breites Rechteck mit einem einzigen Farbton (laengster gleichfarbiger Lauf
+   je Zeile, mindestens 45 % der Breite, mindestens 4 Zeilen). Gras ist
+   strukturiert und bricht den Lauf sofort ab. Zusaetzlich muss das Muster
+   0,35 s stehen, bevor etwas passiert, und nach einem Emote 5 s Pause sein.
+
+2) Kein Ausloesen beim echten Sieg
+   Die Schwellen waren auf ein gruenes Banner festgelegt. Passt die Farbe bei
+   dir nicht, wurde nie ausgeloest. Neu: Strg+Umschalt+F7 lernt dein Banner an,
+   solange es sichtbar ist - Farbe, Position und Hoehe werden gespeichert, die
+   Erkennung sucht danach nur noch dort. Ohne Anlernen sucht sie automatisch
+   im oberen Fensterbereich.
+
+3) Kein Emote wurde ausgefuehrt
+   Das Rad wurde geoeffnet, aber der Klick kam 50 ms spaeter - bevor das
+   Auswahlrad ueberhaupt stand. Der Klick ging ins Leere. Neu: Der Ablauf
+   wartet, bis sich das Bild sichtbar geaendert hat (Rad steht), wartet dann
+   noch 140 ms, und klickt erst dann den Slot an. Oeffnet sich das Rad nicht,
+   wird abgebrochen statt blind geklickt.
+
+Tasten-Sperre repariert
+   W A S D und Leertaste waren faktisch nicht gesperrt. Die Sperre hing an
+   einer Bedingung, die nur im MVSD-Modus galt, und ein bereits gehaltener
+   Tastendruck wurde nie losgelassen. Neu: eigene Bedingung (immer aktiv),
+   zusaetzlich "Taste los" erzwungen, und nach spaetestens 15 s werden die
+   Tasten auf jeden Fall freigegeben.
+
+Neu im Tray-Menue
+   - "Emote-Ablauf anzeigen ..." zeigt Schritt fuer Schritt, was passiert ist.
+   - "Sieg-Banner anlernen" (auch Strg+Umschalt+F7).
+   - Strg+Umschalt+F9 zeigt die Diagnose mit dem neuen Messverfahren.
+
 MVSD MAUS 2.4.0
 ===============
 

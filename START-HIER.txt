@@ -1,24 +1,37 @@
-MVSD MAUS 2.2 – UPDATE
-=====================
+MVSD MAUS 2.5.0 – UPDATE
+=======================
 
-NEU
----
-Automatisches Emote beim Sieg
-- Aktiv aus der Oberfläche ein- und ausschaltbar, standardmäßig AUS.
-- Erkennung des grünen „ROUND WON“-Banners im Roblox-Fenster.
-- Dann werden W, A, S, D und Leertaste automatisch beendet und für 1,5 Sekunden
-  gesperrt (auch wenn gerade gedrückt).
-- Automatisches R-Drücken öffnet das Emote-Panel; der gewählte Slot wird sofort
-  angeklickt und der Mauszeiger unmerkbar in seine Ausgangsposition zurückgesetzt.
-- Slot wählbar: Oben / Rechts / Links / Unten.
-- Wird ausschließlich mit aktivem MVSD Modus ausgelöst. Best effort per
-  Pixelsuche; nicht für alle Fenstergrößen und Spielarten garantiert.
+WAS SICH AM EMOTE-MODUL GEAENDERT HAT
+-------------------------------------
+1. Es loest nicht mehr mitten in der Runde aus.
+   Gesucht wird jetzt ein flaechiges, breites Rechteck mit einem einzigen
+   Farbton - kein "irgendwo ist etwas gruen". Gras und Buesche fallen damit
+   heraus.
 
-UI
---
-Die Einstellungsoberfläche wurde um eine Karte „Automatisches Emote beim Sieg“
-erweitert (Modul-Schalter + vier Slots).
-Die Oberfläche bleibt ansonsten unverändert.
+2. Es loest beim echten Sieg aus - auch wenn dein Banner anders aussieht.
+   Stelle dich einmal im Sieg vor das Banner und druecke Strg + Umschalt + F7.
+   Damit wird dein Banner angelernt (Farbe, Position, Hoehe). Danach sucht die
+   Erkennung nur noch dort.
+
+3. Es wird wirklich ein Emote gewaehlt.
+   Vorher wurde geklickt, bevor das Rad stand. Jetzt wartet der Ablauf, bis
+   sich das Bild sichtbar geaendert hat, und klickt dann den Slot an. Oeffnet
+   sich das Rad nicht, wird abgebrochen statt blind geklickt.
+
+4. W A S D und Leertaste werden wirklich gesperrt - inklusive bereits
+   gedrueckter Tasten - und nach spaetestens 15 s auf jeden Fall freigegeben.
+
+TASTEN
+------
+Strg + Umschalt + F7   Sieg-Banner anlernen
+Strg + Umschalt + F9   Diagnose (zeigt auch das Messergebnis)
+Strg + Umschalt + F10  Emote sofort ausfuehren
+Strg + Umschalt + F11  Test ohne Tastensperre
+Strg + Umschalt + F12  Not-Aus
+F8                     MVSD Modus ein / aus
+
+Wenn ein Emote nicht kommt: Tray-Symbol -> "Emote-Ablauf anzeigen ...".
+Dort steht Schritt fuer Schritt, was gemessen und was geklickt wurde.
 
 SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 -------------------------------------------
@@ -30,7 +43,7 @@ SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
 4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
 5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
-6. Im Fenster muss v2.4.0 stehen.
+6. Im Fenster muss v2.5.0 stehen.
 
 Ab 2.2.2 wird die alte installierte Kopie schon beim Start automatisch ersetzt.
 Läuft noch die alte Fassung im Hintergrund, fragt das Programm, ob es sie beenden

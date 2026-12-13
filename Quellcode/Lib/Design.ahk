@@ -153,7 +153,7 @@ RenderPanel() {
         SetButtonKind(btn, !App.EmoteEnabled ? "quiet" : selected ? "soft" : "secondary")
     }
     App.EmoteHelp.Text := App.EmoteEnabled
-        ? "Erkennung beim grünen ROUND-WON-Banner · Sperrt W A S D und Leertaste für 1,5 s · Slot wird angeklickt."
+        ? "Sieg-Banner · sperrt W A S D + Leertaste · öffnet das Rad und klickt den Slot · Strg+Umschalt+F7 lernt dein Banner an."
         : "Standardmäßig ausgeschaltet. Erkennung greift nur im MVSD Modus."
 }
 
