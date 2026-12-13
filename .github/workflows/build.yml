@@ -67,7 +67,7 @@ jobs:
           echo "====== probe: wine AutoHotkey64.exe (x64, erwartet fehlgeschlagen unter 32-Bit-Prefix) ======"
           timeout 8 xvfb-run -a wine AutoHotkey64.exe 2>&1 | tail -10 || true
           echo "====== compile: Ahk2Exe.exe (x86 GUI) ======"
-          timeout 120 xvfb-run -a wine --no-mono Ahk2Exe.exe \
+          timeout 120 xvfb-run -a wine Ahk2Exe.exe \
             /in "$WINEPREFIX/drive_c/windows/MVSD-Maus.ahk" \
             /out /work/MVSD-Maus.neu.exe \
             /base "$WINEPREFIX/drive_c/windows/AutoHotkey64.exe" \
