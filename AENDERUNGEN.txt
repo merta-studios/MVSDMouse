@@ -1,3 +1,19 @@
+MVSD MAUS 2.2.6
+===============
+
+Behoben: Nach dem Ausloesen des Emote-Ablaufs erschien ein Skriptfehler
+"Error: This local variable has not been assigned a value. Specifically:
+A_TickCount64".
+- Ursache: A_TickCount64 gibt es in AutoHotkey v2 nicht (nur A_TickCount). Der
+  Zugriff warf eine Ausnahme und brach genau an der Stelle ab, an der R gedrueckt
+  und das Emote-Panel gesucht werden sollte. Deshalb passierte nach dem
+  Ausloesen nichts weiter - und deshalb waren auch keine Tasten gesperrt.
+- Ersetzt durch A_TickCount an beiden Stellen.
+- Sicherheitsnetz: Ein unerwarteter Fehler im Emote-Ablauf beendet nicht mehr das
+  Programm. Tasten werden freigegeben, der Ablauf wird sauber zurueckgesetzt und
+  der Vorfall in %TEMP%\MVSD-Fehler.log notiert.
+- Der Build prueft jetzt ausdruecklich, dass A_TickCount64 nicht mehr enthalten ist.
+
 MVSD MAUS 2.2.5
 ===============
 
