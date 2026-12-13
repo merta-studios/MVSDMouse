@@ -93,3 +93,37 @@ for m in "$B"/diag/micro2/*.ahk; do
     validate "C:\\build\\diag\\micro2\\$nm" 20
     echo "$nm rc=$? $(grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -2 | tr '\n' ' ')"
 done
+
+echo "===== 5. #Warn-Verhalten pruefen (MsgBox blockiert headless) ====="
+for mode in "StdOut" "Off"; do
+    tag=$(echo "$mode" | tr 'A-Z' 'a-z')
+    python3 - "$B" "$mode" "$tag" <<'PYW'
+import sys, pathlib
+b, mode, tag = sys.argv[1], sys.argv[2], sys.argv[3]
+src = (pathlib.Path(b) / "MVSD-Maus.ahk").read_text(encoding="utf-8")
+lines = src.split("\n")
+out = []
+inserted = False
+for line in lines:
+    out.append(line)
+    if not inserted and line.startswith("#Requires"):
+        out.append("#Warn All, " + mode)
+        inserted = True
+(pathlib.Path(b) / ("warn_%s.ahk" % tag)).write_text("\n".join(out), encoding="utf-8")
+print("geschrieben: warn_%s.ahk" % tag)
+PYW
+    validate "C:\\build\\warn_$tag.ahk" 60
+    echo "warn_$tag.ahk /validate rc=$?"
+    grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -12
+done
+
+echo "===== 6. Kompilieren mit #Warn All, StdOut ====="
+cd "$WINEPREFIX/drive_c/windows"
+timeout 300 xvfb-run -a wine 'C:\\build\\Ahk2Exe.exe' \
+  /in 'C:\\build\\warn_stdout.ahk' \
+  /out 'Z:\\work\\MVSD-Maus.neu.exe' \
+  /base 'C:\\build\\base\\AutoHotkey64.exe' \
+  /icon 'C:\\build\\App.ico' \
+  /compress 0 /silent verbose 2>&1 | grep -viE 'x connection|XIO:' | tail -25
+echo "compile rc=$?"
+ls -la /work/MVSD-Maus.neu.exe 2>&1
