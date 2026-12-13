@@ -1,4 +1,8 @@
 #Requires AutoHotkey v2.0
+; Warnungen auf die Standardausgabe leiten statt in einen Dialog: Beim
+; Kompilieren laeuft das Skript ohne sichtbaren Desktop, ein Dialog wuerde
+; den Vorgang blockieren.
+#Warn All, StdOut
 #SingleInstance Off
 #Include Lib\Modus.ahk
 #Include Lib\Design.ahk
@@ -24,11 +28,20 @@ SETTINGS := INSTALL_DIR "\Einstellungen.ini"
 STARTUP_LINK := A_Startup "\MVSD Maus.lnk"
 STARTMENU_LINK := A_Programs "\MVSD Maus.lnk"
 
-background := HasArgument("--background")
+; Ahk2Exe startet das Skript beim Kompilieren einmal mit /iLib, um benutzte
+; Bibliotheksfunktionen zu ermitteln. Dieser Lauf darf keine Oberfläche zeigen,
+; sonst wartet der Compiler auf eine Bestätigung, die niemand geben kann.
+try FileAppend(A_AhkVersion " | " DllCall("GetCommandLine", "Str") "`n", A_Temp "\mvsd-start.log")
+if InStr(DllCall("GetCommandLine", "Str"), "/iLib")
+    ExitApp(0)
+
+; Start ohne gebaute EXE: kurzer Hinweis, dann beenden.
 if !A_IsCompiled && !HasArgument("--dev") {
     MsgBox("Bitte zuerst BAUEN.bat ausführen und anschließend MVSD-Maus.exe öffnen.", "MVSD Maus", "Iconi")
     ExitApp(2)
 }
+
+background := HasArgument("--background")
 
 emoteSlotRaw := ReadSetting("EmoteSlot", "top")
 App := {
