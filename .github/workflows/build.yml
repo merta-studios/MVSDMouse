@@ -33,7 +33,7 @@ jobs:
           ENV DEBIAN_FRONTEND=noninteractive
           RUN dpkg --add-architecture i386 && \
               apt-get update && \
-              apt-get install -y --install-recommends wine wine32:i386 xvfb ca-certificates wget && \
+              apt-get install -y --install-recommends wine wine32:i386 xvfb ca-certificates wget unzip && \
               rm -rf /var/lib/apt/lists/*
           RUN useradd --create-home --uid 10000 wineuser
           USER wineuser
@@ -69,16 +69,33 @@ jobs:
               rm -rf /home/wineuser/.wine/drive_c/windows/Lib
               cp -r /work/Quellcode/Lib /home/wineuser/.wine/drive_c/windows/Lib
               chown -R wineuser:wineuser /home/wineuser
+              # 32-Bit-GUI-Probe: AutoHotkeyU32 (gleiche Release-Linie wie das Tool)
               su -s /bin/bash wineuser -c "
                 export HOME=/home/wineuser
-                xvfb-run -a wine --no-mono Ahk2Exe.exe \
+                cd /home/wineuser
+                curl -L -s -o ahk.zip https://github.com/AutoHotkey/AutoHotkey/releases/download/v2.0.31/AutoHotkey_2.0.31.zip
+                unzip -o -q ahk.zip AutoHotkeyU32.exe -d /home/wineuser
+                cp AutoHotkeyU32.exe /home/wineuser/.wine/drive_c/windows/AutoHotkeyU32.exe
+                rm -f ahk.zip
+                echo '=== probe: wine AutoHotkeyU32.exe (25s) ==='
+                timeout 25 xvfb-run -a wine AutoHotkeyU32.exe; echo "rc_probe1: $?"
+                echo '=== probe: wine --no-mono AutoHotkeyU32.exe (25s) ==='
+                timeout 25 xvfb-run -a wine --no-mono AutoHotkeyU32.exe; echo "rc_probe2: $?"
+                echo '=== probe: WINEDEBUG=+seh wine --no-mono AutoHotkeyU32.exe (25s) ==='
+                timeout 25 xvfb-run -a env WINEDEBUG=+seh wine --no-mono AutoHotkeyU32.exe; echo "rc_probe3: $?"
+              "
+              echo '=== Ahk2Exe ==='
+              su -s /bin/bash wineuser -c "
+                export HOME=/home/wineuser
+                timeout 90 xvfb-run -a wine --no-mono Ahk2Exe.exe \
                   /in /home/wineuser/.wine/drive_c/windows/MVSD-Maus.ahk \
                   /out /work/MVSD-Maus.neu.exe \
                   /base /home/wineuser/.wine/drive_c/windows/AutoHotkey64.exe \
                   /icon /home/wineuser/.wine/drive_c/windows/App.ico \
                   /compress 0 /silent
+                echo "ahk2exe rc: $?"
               "
-              ls -la /home/wineuser/.wine/drive_c/windows || true
+              ls -la /work
             ' 2>&1 | tee build-output.log
 
       - name: EXE prüfen
