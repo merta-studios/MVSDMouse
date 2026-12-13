@@ -47,60 +47,49 @@ for k in 01 02 03 04 05 06 07 08 09 10 11 12 13; do
     else echo "Stufe $k: HAENGT (rc=$rc) $(grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -3 | tr '\n' ' ')"; fi
 done
 
-echo "===== 3. Mikro-Tests: was genau bringt den Parser zum Stehen? ====="
-mkdir -p "$D/micro"
-write_micro() { printf '%s' "$2" > "$B/diag/micro/$1.ahk"; }
+echo "===== 4. Ersatzformen fuer 'global' testen ====="
+mkdir -p "$D/micro2"
+write_m2() { printf '%s' "$2" > "$B/diag/micro2/$1.ahk"; }
 
-write_micro c1 '; a; b
-
+write_m2 g1 'App := {x: 1}
 F() {
-    return 1
-}
-'
-write_micro c2 '; a, b
-
-F() {
-    return 1
-}
-'
-write_micro c3 '; Oberfläche – Änderung
-
-F() {
-    return 1
-}
-'
-write_micro c4 'F() {
-    return 1
-}
-'
-write_micro c5 'F(a, b) {
-    return Min(a,
-        b)
-}
-'
-write_micro c6 'F() {
     global App
-    return App
+    return App.x
 }
 '
-write_micro c7 'F(x) {
-    return Round(x * 2)
+write_m2 g2 'App := {x: 1}
+F() {
+    local y := App
+    return y.x
 }
 '
-write_micro c8 'F() {
-    y := "Pfad\MVSD"
-    return y
+write_m2 g3 'App := {x: 1}
+F() {
+    return App.x
 }
 '
-write_micro c9 'F() {
-    y := A_ScriptDir "\App.ico"
-    return y
+write_m2 g4 'class H {
+    static App := 0
+}
+F() {
+    global App
+    return 1
+}
+'
+write_m2 g5 'A := 1
+F() {
+    global A, B
+    return A
+}
+'
+write_m2 g6 'F() {
+    global
+    return 1
 }
 '
 
-for m in "$B"/diag/micro/*.ahk; do
+for m in "$B"/diag/micro2/*.ahk; do
     nm=$(basename "$m")
-    validate "C:\\build\\diag\\micro\\$nm" 20
-    rc=$?
-    echo "$nm rc=$rc $(grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -2 | tr '\n' ' ')"
+    validate "C:\\build\\diag\\micro2\\$nm" 20
+    echo "$nm rc=$? $(grep -viE 'x connection|XIO:|fixme:|err:ole|wine: ' /tmp/v.log | head -2 | tr '\n' ' ')"
 done
