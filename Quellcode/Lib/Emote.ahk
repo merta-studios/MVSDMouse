@@ -12,6 +12,9 @@ class MvsdScreen {
     static Grab(x, y, w, h) {
         if (w < 1 || h < 1)
             return false
+        ; Wichtig: Geraete-Handles (HDC) und Pufferzeiger werden als Ptr
+        ; deklariert. Mit "Int" lehnt DllCall den Aufruf mit "Invalid arg type"
+        ; ab - genau daran ist die erste Fassung gescheitert.
         hdcScreen := DllCall("GetDC", "Ptr", 0, "Ptr")
         if !hdcScreen
             return false
@@ -20,13 +23,16 @@ class MvsdScreen {
             DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
             return false
         }
-        ; 32 Bit je Pixel, negativer Hoehenwert = Zeilen von oben nach unten.
+        ; BITMAPINFOHEADER: 32 Bit je Pixel, negative Hoehe = Zeilen von oben
+        ; nach unten. biHeight ist ein LONG und darf deshalb nicht negiert
+        ; werden, wenn h bereits als UInt uebergeben wird.
         bi := Buffer(40, 0)
         NumPut("UInt", 40, bi, 0)
         NumPut("Int", w, bi, 4)
         NumPut("Int", -h, bi, 8)
         NumPut("UShort", 1, bi, 12)
         NumPut("UShort", 32, bi, 14)
+        NumPut("UInt", 0, bi, 16)   ; BI_RGB
         pBits := 0
         hbm := DllCall("CreateDIBSection", "Ptr", memDC, "Ptr", bi, "UInt", 0,
             "Ptr*", &pBits, "Ptr", 0, "UInt", 0, "Ptr")
@@ -36,8 +42,9 @@ class MvsdScreen {
             return false
         }
         old := DllCall("SelectObject", "Ptr", memDC, "Ptr", hbm, "Ptr")
-        ; SRCCOPY | CAPTUREBLT
-        ok := DllCall("BitBlt", "Int", memDC, 0, 0, w, h, "Ptr", hdcScreen, x, y, "UInt", 0x40CC0020)
+        ; BitBlt: alle Koordinaten als Int, Handles als Ptr. SRCCOPY|CAPTUREBLT.
+        ok := DllCall("BitBlt", "Ptr", memDC, "Int", 0, "Int", 0, "Int", w, "Int", h,
+            "Ptr", hdcScreen, "Int", x, "Int", y, "UInt", 0x40CC0020, "Int")
         DllCall("SelectObject", "Ptr", memDC, "Ptr", old)
         DllCall("ReleaseDC", "Ptr", 0, "Ptr", hdcScreen)
         if !ok {
@@ -57,6 +64,9 @@ class MvsdScreen {
 
     ; Farbe an einer Stelle der Aufnahme (0xRRGGBB wie PixelGetColor).
     static Pixel(snap, px, py) {
+        if !snap || !snap.Ptr
+            return -1
+        px := Integer(px), py := Integer(py)
         if (px < 0 || py < 0 || px >= snap.Width || py >= snap.Height)
             return -1
         return NumGet(snap.Ptr, (py * snap.Width + px) * 4, "UInt") & 0xFFFFFF

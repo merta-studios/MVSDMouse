@@ -19,6 +19,17 @@ class MvsdDiag {
         }
         out.Push("Fensterbereich: " rect.Width " x " rect.Height " bei " rect.Left "," rect.Top)
         out.Push("")
+        out.Push("0) Selbsttest der Bildschirmaufnahme")
+        snap := MvsdScreen.Grab(rect.Left, rect.Top, 200, 120)
+        if !snap {
+            out.Push("   FEHLER: Aufnahme nicht moeglich. Die Erkennung kann so nicht arbeiten.")
+        } else {
+            edge := MvsdScreen.Pixel(snap, 0, 0)
+            mid := MvsdScreen.Pixel(snap, 100, 60)
+            out.Push("   Aufnahme OK: 200x120, Ecke " MvsdDiag.ToRgb(edge) ", Mitte " MvsdDiag.ToRgb(mid))
+            MvsdScreen.Free(snap)
+        }
+        out.Push("")
         out.Push("1) Suchbereich des Banners (15-85 % Breite, 5-50 % Hoehe)")
         for line in MvsdDiag.Grid(rect)
             out.Push(line)
@@ -136,8 +147,12 @@ class MvsdDiag {
     ; Schreibt den Bericht als Datei und in die Zwischenablage.
     static Save(hwnd) {
         text := ""
-        for line in MvsdDiag.Report(hwnd)
-            text .= line "`r`n"
+        try {
+            for line in MvsdDiag.Report(hwnd)
+                text .= line "`r`n"
+        } catch as err {
+            text .= "FEHLER in der Diagnose: " err.Message " (Zeile " err.Line ")`r`n"
+        }
         path := A_Temp "\MVSD-Diagnose.txt"
         try {
             if FileExist(path)

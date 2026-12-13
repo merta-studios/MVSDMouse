@@ -1,3 +1,21 @@
+MVSD MAUS 2.2.7
+===============
+
+Behoben: "Error: Invalid arg type" in der Bildschirmaufnahme
+(DllCall BitBlt, Zeile 441).
+- Ursache: Geraete-Handles (HDC) wurden als "Int" deklariert. DllCall lehnt das
+  ab. Alle Handles laufen jetzt als "Ptr", alle Koordinaten als "Int".
+- Ebenso korrigiert: CreateDIBSection (Pufferzeiger als "Ptr*", biHeight als
+  LONG) und die Auswertung der Aufnahme (Schutz gegen ungueltige Werte).
+
+Neu: Kein Skriptfehler-Dialog mehr im Emote-Ablauf.
+- Jeder Schritt (Erkennung, Panel-Suche, Ablauf) ist abgesichert. Ein Fehler
+  setzt den Ablauf sauber zurueck, gibt Tasten frei und wird protokolliert.
+- Protokolle: %TEMP%\MVSD-Fehler.log (Fehler) und %TEMP%\MVSD-Ablauf.log
+  (Ablauf, Fenstergroesse, Messwerte).
+- Die Diagnose (Strg+Umschalt+F9) testet die Aufnahme zuerst selbst und meldet
+  "Aufnahme OK" mit echten Farbwerten der Ecke und der Mitte.
+
 MVSD MAUS 2.2.6
 ===============
 

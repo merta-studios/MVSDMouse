@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.6.0
+;@Ahk2Exe-SetVersion 2.2.7.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -28,7 +28,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.6"
+APP_VERSION := "2.2.7"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -863,6 +863,16 @@ EmoteCheck() {
     global App
     if !App.Module || !App.Mode.On || !App.EmoteEnabled || App.EmoteInFlight
         return
+    try {
+        EmoteCheckInner()
+    } catch as err {
+        LogEmoteError("EmoteCheck", err)
+        App.EmoteArmed := true
+    }
+}
+
+EmoteCheckInner() {
+    global App
     hwnd := App.Mode.Window
     if !hwnd || MvsdWindows.Foreground() != hwnd
         return
@@ -903,8 +913,11 @@ EmoteDiagnose(*) {
         return
     }
     result := MvsdDiag.Save(hwnd)
-    MsgBox("Diagnose erstellt:`n`n" result.Path "`n`nDer Text liegt auch in der Zwischenablage und laesst sich direkt einfuegen.`n`nTreffer: "
-        . App.EmoteLastHits "  Zeilen: " App.EmoteLastRows, "MVSD Maus – Diagnose", "Iconi")
+    MsgBox("Diagnose erstellt:`n`n" result.Path
+        . "`n`nDer Text liegt auch in der Zwischenablage - einfach hier einfuegen."
+        . "`n`nTreffer: " App.EmoteLastHits "  Zeilen: " App.EmoteLastRows
+        . "`n(Rule: " EmoteDetect.Rule.MinHits " Treffer / " EmoteDetect.Rule.MinRows " Zeilen)",
+        "MVSD Maus – Diagnose", "Iconi")
 }
 
 ; Manueller Ausloeser: fuehrt den Emote-Ablauf ohne Farberkennung aus.
@@ -918,6 +931,15 @@ EmoteManual(*) {
     if App.EmoteInFlight
         return
     App.EmoteArmed := false
+    LogEmoteTrace("Manueller Ausloeser gestartet (Strg+Umschalt+F10)")
+    ; Erst pruefen, ob das Fenster ueberhaupt lesbar ist.
+    rectProbe := EmoteDetect.ClientOf(MvsdWindows.Foreground())
+    if !rectProbe {
+        LogEmoteTrace("FEHLER: Fensterbereich nicht lesbar - Erkennung unmoeglich")
+        MsgBox("Das Fenster konnte nicht gelesen werden. Bitte MVSD Maus als normaler Benutzer starten (nicht als Administrator) und Roblox normal oeffnen.", "MVSD Maus", "Icon!")
+        return
+    }
+    LogEmoteTrace("Fenster: " rectProbe.Width "x" rectProbe.Height " bei " rectProbe.Left "," rectProbe.Top)
     EmoteStart(true, true)
 }
 
@@ -933,6 +955,17 @@ EmoteTest(*) {
         return
     App.EmoteArmed := false
     EmoteStart(false, true)
+}
+
+; Schreibt einen Fehler in die Protokolldatei, ohne den Ablauf zu unterbrechen.
+LogEmoteError(where, err) {
+    try FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " " where ": " err.Message " (Zeile " err.Line ")`n",
+        A_Temp "\MVSD-Fehler.log", "UTF-8")
+}
+
+; Zeichnet die wichtigsten Messwerte des letzten Ablaufs auf.
+LogEmoteTrace(text) {
+    try FileAppend(FormatTime("yyyy-MM-dd HH:mm:ss") " " text "`n", A_Temp "\MVSD-Ablauf.log", "UTF-8")
 }
 
 EmoteBlockKey(*) {
@@ -1012,6 +1045,17 @@ EmotePanelPoll() {
     global App
     if !App.EmoteInFlight
         return
+    try {
+        EmotePanelPollInner()
+    } catch as err {
+        ; Ein Fehler darf den Ablauf nicht mit einem Dialog anhalten.
+        LogEmoteError("EmotePanelPoll", err)
+        AbortEmoteFlow()
+    }
+}
+
+EmotePanelPollInner() {
+    global App
     target := App.EmoteTargetWindow
     if App.EmoteManualRun {
         if !MvsdWindows.IsRoblox(MvsdWindows.Foreground())
