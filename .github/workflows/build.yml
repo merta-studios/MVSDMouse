@@ -84,19 +84,39 @@ jobs:
       - name: EXE prüfen
         run: |
           python3 - <<'PY'
-          import sys
-          data = open("MVSD-Maus.neu.exe","rb").read()
+          import struct, sys
+
+          path = "MVSD-Maus.neu.exe"
+          data = open(path, "rb").read()
+          problems = []
+
           if len(data) < 1_000_000:
-              print("FAIL: EXE zu klein", len(data), file=sys.stderr); sys.exit(1)
-          def contains(text):
-              return text.encode("utf-16-le") in data
-          ok = True
-          for needle in ["2.2.0.0", "AUTOMATISCHES EMOTE"]:
-              if not contains(needle):
-                  print("FAIL: %r fehlt" % needle, file=sys.stderr); ok = False
-          if not ok:
+              problems.append("EXE zu klein: %d Byte" % len(data))
+
+          if data[:2] != b"MZ":
+              problems.append("kein MZ-Kopf")
+          else:
+              pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+              if data[pe_off:pe_off + 4] != b"PE\0\0":
+                  problems.append("kein PE-Kopf")
+              else:
+                  machine = struct.unpack_from("<H", data, pe_off + 4)[0]
+                  print("PE-Maschine: 0x%04X (%s)" % (machine, "x64" if machine == 0x8664 else "x86"))
+
+          if "2.2.0.0".encode("utf-16-le") not in data:
+              problems.append("Versionsressource 2.2.0.0 (UTF-16) fehlt")
+          if "AUTOMATISCHES EMOTE".encode("utf-8") not in data:
+              problems.append("Emote-Oberflaechentext (UTF-8) fehlt")
+          if b"EmoteCheck" not in data:
+              problems.append("Emote-Code (EmoteCheck) fehlt")
+          if "MVSD Maus".encode("utf-16-le") not in data:
+              problems.append("Produktname (UTF-16) fehlt")
+
+          if problems:
+              for p in problems:
+                  print("FAIL:", p, file=sys.stderr)
               sys.exit(1)
-          print("OK:", len(data), "Byte, Version 2.2.0.0, Emote-Modul")
+          print("OK: %d Byte, PE, Version 2.2.0.0, Emote-Modul" % len(data))
           PY
 
       - name: Neuen EXE übernehmen
