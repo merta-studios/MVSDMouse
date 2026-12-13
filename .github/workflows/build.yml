@@ -70,6 +70,10 @@ jobs:
             echo "=== workspace ==="
             ls -la .
             ls -la "$PREFIX_DIR/drive_c/windows" || true
+            echo "=== probe: wine notepad (10s timeout) ==="
+            timeout -k 5 10 xvfb-run -a wine notepad.exe; echo "notepad rc: $?"
+            echo "=== probe: wine regedit (5s timeout) ==="
+            timeout -k 5 5 xvfb-run -a wine regedit; echo "regedit rc: $?"
             echo "=== wine --no-mono Ahk2Exe.exe ==="
             xvfb-run -a wine --no-mono Ahk2Exe.exe \
               /in "$PREFIX_DIR/drive_c/windows/MVSD-Maus.ahk" \
