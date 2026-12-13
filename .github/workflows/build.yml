@@ -62,22 +62,33 @@ jobs:
           ls -la "$WINEPREFIX/drive_c/windows/syswow64/kernel32.dll" 2>&1
           W="$WINEPREFIX/drive_c/windows"
           cp /work/Werkzeuge/Ahk2Exe.exe "$W/Ahk2Exe.exe"
-          cp /work/Werkzeuge/AutoHotkey64.exe "$W/AutoHotkey64.exe"
           cp /work/Quellcode/App.ico "$W/App.ico"
           cp /work/Quellcode/MVSD-Maus.ahk "$W/MVSD-Maus.ahk"
           rm -rf "$W/Lib"
           cp -r /work/Quellcode/Lib "$W/Lib"
-          echo "====== compile ======"
-          timeout 420 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
+
+          echo "====== Test 1: laeuft ein einfaches v2-Skript unter Wine? ======"
+          cp /work/Werkzeuge/AutoHotkey64.exe "$W/AutoHotkey64.exe"
+          printf 'FileAppend("hallo`n", "C:\\users\\root\\Temp\\ahk-test.log")`nExitApp(0)`n' > "$W/test.ahk"
+          timeout 45 xvfb-run -a wine 'C:\\windows\\AutoHotkey64.exe' 'C:\\windows\\test.ahk' 2>&1 | tail -5
+          echo "test1 rc=$?"
+          echo "--- Inhalt ahk-test.log ---"
+          cat /root/.wine/drive_c/users/root/Temp/ahk-test.log 2>&1
+
+          echo "====== Test 2: Kompilieren ohne AutoHotkey64.exe im Ordner ======"
+          mv "$W/AutoHotkey64.exe" /work/AutoHotkey64.exe.weg
+          cp /work/AutoHotkey64.exe.weg "$W/Basis64.exe"
+          ls "$W" | head -20
+          timeout 150 xvfb-run -a wine 'C:\\windows\\Ahk2Exe.exe' \
             /in 'C:\\windows\\MVSD-Maus.ahk' \
             /out 'Z:\\work\\MVSD-Maus.neu.exe' \
-            /base 'C:\\windows\\AutoHotkey64.exe' \
+            /base 'C:\\windows\\Basis64.exe' \
             /icon 'C:\\windows\\App.ico' \
-            /compress 0 /silent verbose
-          echo "Ahk2Exe rc=$?"
-          wineserver -w
-          echo "====== Startprotokoll des Skripts ======"
-          cat /root/.wine/drive_c/users/root/Temp/mvsd-start.log 2>&1 | tail -10
+            /compress 0 /silent verbose 2>&1 | tail -25
+          echo "test2 rc=$?"
+          ls -la /work/MVSD-Maus.neu.exe 2>&1
+          rm -f /work/AutoHotkey64.exe.weg
+
           echo "====== Temp-Verzeichnis ======"
           ls -la /root/.wine/drive_c/users/root/Temp 2>&1 | tail -12
           echo "====== RESULT ======"
