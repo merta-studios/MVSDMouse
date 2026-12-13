@@ -1,3 +1,21 @@
+MVSD MAUS 2.2.4
+===============
+
+Emote loeste auch nach 2.2.3 nicht aus. Zwei Ursachen behoben:
+- Bildschirm-Skalierung: Fensterkoordinaten waren logisch, PixelGetColor liefert
+  aber physische Pixel. Bei 125/150 % Skalierung wurde damit neben dem Fenster
+  gemessen. Das Programm ist jetzt DPI-bewusst und rechnet in physischen Pixeln.
+- Die Erkennung nutzt jetzt eine echte Bildschirmaufnahme des Fensters statt
+  einzelner Pixel-Abfragen. Das ist exakt, deutlich schneller und liefert echte
+  Farbwerte fuer die Diagnose.
+
+Neu: Man mochte das Emote auch ohne Siegerkennung nutzen.
+- Strg+Umschalt+F10: fuehrt den kompletten Emote-Ablauf sofort aus (Tasten
+  sperren, R, Panel, Slot-Klick). Funktioniert auch ohne laufenden MVSD-Modus,
+  solange ein Roblox-Fenster im Vordergrund ist.
+- Strg+Umschalt+F11: dasselbe ohne Tastensperre - zum Pruefen des Klicks.
+- Strg+Umschalt+F9: Diagnose mit Zeichenraster und haeufigsten Farben.
+
 MVSD MAUS 2.2.3
 ===============
 

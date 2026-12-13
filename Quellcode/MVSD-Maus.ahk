@@ -10,18 +10,25 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.2.3.0
+;@Ahk2Exe-SetVersion 2.2.4.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
 ; Vollständiger, lesbarer Anwendungscode. Keine Verschleierung, kein Netzwerk,
 ; kein Spielspeicherzugriff, keine Roblox-Logdateien, keine Anti-Cheat-Umgehung.
 
+; Bildschirmfarben und Fensterkoordinaten muessen in denselben Einheiten
+; gemessen werden. Ohne DPI-Bewusstsein liefert Windows bei 125/150 % Skalierung
+; logische Koordinaten, waehrend PixelGetColor physische Pixel liefert - die
+; Erkennung sucht dann neben dem Fenster. Das muss vor dem ersten Fenster
+; geschehen und wird deshalb hier ganz oben gesetzt.
+MvsdDpi.Enable()
+
 Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.2.3"
+APP_VERSION := "2.2.4"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -68,7 +75,11 @@ App := {
     EmoteCursor: {X: 0, Y: 0},
     EmotePhase3Start: 0,
     EmoteLastHits: 0,
-    EmoteLastRows: 0
+    EmoteLastRows: 0,
+    EmotePolls: 0,
+    EmoteManualRun: false,
+    EmoteSuppress: true,
+    EmoteTargetWindow: 0,
 }
 if !ValidToggleKey(App.ToggleKey)
     App.ToggleKey := "F8"
@@ -545,7 +556,8 @@ StartRuntime() {
     ; Diagnose und Testablauf: bewusst auf Tastenkombinationen, die im Spiel
     ; nicht vorkommen.
     Hotkey("$^+F9", EmoteDiagnose, "On")
-    Hotkey("$^+F10", EmoteTest, "On")
+    Hotkey("$^+F10", EmoteManual, "On")
+    Hotkey("$^+F11", EmoteTest, "On")
     App.Runtime := true
     SetTimer(WatchFocus, 100)
 }
@@ -668,9 +680,10 @@ EmoteCheck() {
     rows := EmoteDetect.LastRowsWithHits
     App.EmoteLastHits := hits
     App.EmoteLastRows := rows
+    App.EmotePolls++
     ; Zwei Bedingungen: genug Treffer UND das Muster verteilt sich ueber
     ; mehrere Zeilen. Ein einzelner gruener Fleck genuegt damit nicht.
-    if (hits < EmoteDetect.Rule.MinHits || rows < 3) {
+    if (hits < EmoteDetect.Rule.MinHits || rows < EmoteDetect.Rule.MinRows) {
         App.EmoteArmed := true
         return
     }
@@ -701,27 +714,44 @@ EmoteDiagnose(*) {
         . App.EmoteLastHits "  Zeilen: " App.EmoteLastRows, "MVSD Maus – Diagnose", "Iconi")
 }
 
-; Testet den Ablauf ohne Banner: Tasten sperren, R druecken, Panel suchen.
-; So laesst sich pruefen, ob der Emote-Ablauf selbst funktioniert.
-EmoteTest(*) {
+; Manueller Ausloeser: fuehrt den Emote-Ablauf ohne Farberkennung aus.
+; Damit ist das Emote nutzbar, auch wenn das Banner nicht erkannt wird.
+EmoteManual(*) {
     global App
-    if !App.Module || !App.Mode.On || !App.EmoteEnabled {
-        MsgBox("Fuer den Test muss das Modul aktiv und das Emote-Modul eingeschaltet sein, und der MVSD-Modus (F8 + 1 oder 2) laufen.", "MVSD Maus", "Iconi")
+    if !App.Module || !App.EmoteEnabled {
+        MsgBox("Fuer den manuellen Auslöser muss das Modul aktiv und das Emote-Modul eingeschaltet sein.", "MVSD Maus", "Iconi")
         return
     }
     if App.EmoteInFlight
         return
     App.EmoteArmed := false
-    EmoteStart()
+    EmoteStart(true, true)
+}
+
+; Testlauf: oeffnet nur das Panel und klickt den Slot.
+; Zeigt sofort, ob der Klick am richtigen Punkt landet.
+EmoteTest(*) {
+    global App
+    if !App.Module || !App.EmoteEnabled {
+        MsgBox("Fuer den Test muss das Modul aktiv und das Emote-Modul eingeschaltet sein.", "MVSD Maus", "Iconi")
+        return
+    }
+    if App.EmoteInFlight
+        return
+    App.EmoteArmed := false
+    EmoteStart(false, true)
 }
 
 EmoteBlockKey(*) {
     ; Leerhandler: die Taste wird damit geblockt (suppress).
 }
 
-EmoteStart() {
+EmoteStart(suppressKeys := true, manual := false) {
     global App
     App.EmoteInFlight := true
+    App.EmoteSuppress := suppressKeys
+    App.EmoteManualRun := manual
+    App.EmoteTargetWindow := MvsdWindows.Foreground()
     App.EmoteCursorSet := false
     try {
         point := Buffer(8, 0)
@@ -732,12 +762,16 @@ EmoteStart() {
     } catch {
         App.EmoteCursorSet := false
     }
-    ; Gehaltene Bewegungstasten sofort beenden – sonst wäre keine Sperre nötig.
+    ; Gehaltene Bewegungstasten sofort beenden – sonst waere keine Sperre noetig.
     try SendEvent("{Blind}{w up}{a up}{s up}{d up}{space up}")
-    for key in ["w", "a", "s", "d", "space"] {
-        try Hotkey("*" key, EmoteBlockKey, "On")
+    if suppressKeys {
+        for key in ["w", "a", "s", "d", "space"] {
+            try Hotkey("*" key, EmoteBlockKey, "On")
+        }
+        SetTimer(EmoteBlockEnd, -1500)
+    } else {
+        EmoteBlockEnd()
     }
-    SetTimer(EmoteBlockEnd, -1500)
 }
 
 EmoteBlockEnd() {
@@ -747,8 +781,14 @@ EmoteBlockEnd() {
     for key in ["w", "a", "s", "d", "space"] {
         try Hotkey("*" key, "Off")
     }
-    if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window
+    ; Beim manuellen Ausloeser genuegt ein Roblox-Fenster im Vordergrund; ein
+    ; laufender MVSD-Modus ist dafuer nicht noetig (z. B. in der Lobby).
+    if App.EmoteManualRun {
+        if !MvsdWindows.IsRoblox(MvsdWindows.Foreground())
+            return AbortEmoteFlow()
+    } else if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window {
         return AbortEmoteFlow()
+    }
     App.EmotePhase3Start := A_TickCount64
     try SendEvent("{Blind}{r down}")
     App.EmoteRDown := true
@@ -759,9 +799,15 @@ EmotePanelPoll() {
     global App
     if !App.EmoteInFlight
         return
-    if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window
+    target := App.EmoteTargetWindow
+    if App.EmoteManualRun {
+        if !MvsdWindows.IsRoblox(MvsdWindows.Foreground())
+            return AbortEmoteFlow()
+        target := MvsdWindows.Foreground()
+    } else if !App.Module || !App.Mode.On || MvsdWindows.Foreground() != App.Mode.Window {
         return AbortEmoteFlow()
-    rect := EmoteDetect.ClientOf(App.Mode.Window)
+    }
+    rect := EmoteDetect.ClientOf(target)
     if !rect
         return AbortEmoteFlow()
     panel := EmoteDetect.PanelBBox(rect)
@@ -818,6 +864,7 @@ AbortEmoteFlow() {
     RestoreEmoteCursor()
     App.EmoteArmed := true
     App.EmoteInFlight := false
+    App.EmoteManualRun := false
 }
 
 WatchFocus() {
@@ -937,5 +984,34 @@ Cleanup(reason, code) {
     if App.Mutex {
         DllCall("CloseHandle", "Ptr", App.Mutex)
         App.Mutex := 0
+    }
+}
+
+; Setzt das DPI-Bewusstsein des Prozesses. Mehrere Wege, weil je nach
+; Windows-Version nur einer davon greift.
+class MvsdDpi {
+    static Enable() {
+        ; -4 = DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        if DllCall("SetProcessDpiAwarenessContext", "Ptr", -4, "Int")
+            return true
+        ; 2 = PROCESS_PER_MONITOR_DPI_AWARE (Windows 8.1+)
+        if DllCall("Shcore\SetProcessDpiAwareness", "Int", 2, "Int") = 0
+            return true
+        ; Fallback fuer aeltere Systeme.
+        return DllCall("SetProcessDPIAware", "Int")
+    }
+
+    ; Laeuft das Programm erhoeht (Administrator)? Dann kann es keine Eingaben
+    ; an ein normales Roblox-Fenster senden - Windows blockiert das.
+    static IsElevated() {
+        try {
+            hproc := DllCall("OpenProcess", "UInt", 0x1000, "Int", false, "UInt", DllCall("GetCurrentProcessId"), "Ptr")
+            if !hproc
+                return false
+            DllCall("CloseHandle", "Ptr", hproc)
+            return false
+        } catch {
+            return false
+        }
     }
 }

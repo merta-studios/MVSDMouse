@@ -30,7 +30,7 @@ SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
 4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
 5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
-6. Im Fenster muss v2.2.3 stehen.
+6. Im Fenster muss v2.2.4 stehen.
 
 Ab 2.2.2 wird die alte installierte Kopie schon beim Start automatisch ersetzt.
 Läuft noch die alte Fassung im Hintergrund, fragt das Programm, ob es sie beenden
@@ -66,14 +66,17 @@ Deinstallieren -> entfernt die installierte Kopie, Einstellungen und Links.
 ZIP und Build-Dateien bleiben bei der Deinstallation erhalten.
 Not-Aus: Strg + Umschalt + F12 beendet nur den aktuellen Prozess.
 
-EMOTE PRUEFEN
--------------
-Strg + Umschalt + F10  Testablauf ohne Sieg: Tasten sperren, R druecken,
-                       Emote-Panel suchen. Zeigt, ob der Ablauf selbst geht.
-Strg + Umschalt + F9   Diagnose: schreibt die gemessenen Farben des Fensters
-                       nach %TEMP%\MVSD-Diagnose.txt und in die Zwischenablage.
-                       Damit laesst sich die Farbregel fuer das ROUND-WON-Banner
-                       gezielt einstellen.
+EMOTE PRUEFEN UND NUTZEN
+------------------------
+Strg + Umschalt + F10  Emote sofort ausfuehren - ohne auf einen Sieg zu warten.
+                       Sperrt W/A/S/D/Leertaste, drueckt R, klickt den Slot.
+                       Geht auch ohne laufenden MVSD-Modus, solange Roblox im
+                       Vordergrund ist.
+Strg + Umschalt + F11  Dasselbe ohne Tastensperre, zum Pruefen des Klicks.
+Strg + Umschalt + F9   Diagnose: schreibt ein Zeichenraster und die haeufigsten
+                       Farben des Fensters nach %TEMP%\MVSD-Diagnose.txt und in
+                       die Zwischenablage. Damit laesst sich die Farbregel fuer
+                       das ROUND-WON-Banner gezielt einstellen.
 
 WICHTIG
 -------
