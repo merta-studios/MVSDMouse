@@ -1,3 +1,47 @@
+MVSD MAUS 2.6.0
+===============
+
+Das Emote-Modul arbeitet ab jetzt mit ANGELERNTEN BILDERN statt mit Farbregeln.
+Der Grund: Die Farbsuche in 2.5 war immer noch geraten - Bannerfarbe, Groesse
+und Lage sind je nach Karte, Fenstergroesse und HUD verschieden. Raten fuehrt
+dazu, dass es manchmal gar nicht und manchmal falsch ausloest.
+
+So funktioniert es jetzt (zwei einmalige Schritte):
+
+1) Sieg-Banner anlernen   ->  Strg + Umschalt + F7
+   Druecken, waehrend das Sieg-Banner zu sehen ist. Ein Dialog fragt nach dem
+   Bereich: die Maus UNTER das Banner stellen, Leertaste druecken.
+   Gespeichert wird ein Bild-Raster (32 x 16) dieses Bereichs.
+   Danach loest NUR noch dieses Bild das Emote aus. Buesche und Gras koennen
+   nicht mehr ausloesen, weil sie nicht wie das gespeicherte Bild aussehen.
+   (Die Erkennung vergleicht jetzt 512 Farbwerte - die Farbe allein spielt
+   keine Rolle mehr.)
+
+2) Emote-Rad anlernen     ->  Strg + Umschalt + F6
+   Im Spiel das Rad mit R oeffnen, die Maus auf das gewuenschte Emote stellen
+   und die Kombination druecken. Gespeichert werden das Aussehen des offenen
+   Rads und die Klickposition.
+   Der Ablauf oeffnet dann das Rad, wartet bis das Rad wirklich offen ist,
+   klickt genau die gespeicherte Stelle an und setzt die Maus zurueck.
+
+Ohne diese beiden Schritte arbeitet das Modul wie bisher mit der automatischen
+Suche - nur eben weiter mit Unsicherheit. Mit beiden Schritten ist es
+reproduzierbar.
+
+Weitere Korrekturen
+- R wird jetzt wirklich als kurzer Tastendruck gesendet (45 ms), damit Roblox
+  das Rad oeffnet; vorher blieb es bei 80 ms Haltezeit oft zu.
+- Der Ablauf wartet bis zu 3 Sekunden auf das Rad (vorher 1,8 s).
+- Der Klick wird als down / kurze Pause / up gesendet - nicht mehr als Paar in
+  einem Rutsch. Viele Spiele erkennen das sonst nicht als Klick.
+- Diagnose (Strg+Umschalt+F9) zeigt jetzt zusaetzlich den Rad-Vergleich und den
+  Lernstand und schreibt beides in die Datei.
+- Im Tray: "Emote-Rad anlernen" und "Sieg-Banner anlernen".
+
+Nochmal zu 2.5: Das Modul hat dort nicht funktioniert, weil die Farbsuche
+geraten war und der Klick auf einen Slot zielte, den es je nach Rad-Layout
+nicht gibt. Beides ist mit dem Anlernen erledigt.
+
 MVSD MAUS 2.5.0
 ===============
 

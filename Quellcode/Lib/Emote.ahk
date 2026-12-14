@@ -148,6 +148,19 @@ class EmoteDetect {
     static LastWhere := ""
     static LastRelY := 0
     static LastRelH := 0
+    static LastMatch := -1
+
+    ; Angelernte Signaturen (Bild-Raster statt Farbregel). Leer = nicht gelernt.
+    static BannerSig := ""
+    static BannerRows := 0
+    static WheelSig := ""
+    static ClickRelX := 0.5
+    static ClickRelY := 0.25
+    static SigCols := 32
+    static SigRows := 16
+    static SigRowsFull := 32
+    static BannerThreshold := 62
+    static WheelThreshold := 55
 
     ; Grundregeln. Tol = Farbtoleranz je Kanal, MinRows = zusammenhaengende
     ; Zeilen, MinRunPct = Anteil der Breite, den der Lauf fuellen muss.
@@ -228,6 +241,23 @@ class EmoteDetect {
         EmoteDetect.LastWhere := "keine Messung"
         EmoteDetect.LastRelY := 0
         EmoteDetect.LastRelH := 0
+        EmoteDetect.LastMatch := -1
+        ; 1) Angelerntes Banner: Bild-Raster vergleichen. Das ist unabhaengig
+        ; von Farbe, Form und Hintergrund und braucht keine Annahme darueber,
+        ; wie das Banner aussieht.
+        if (EmoteDetect.BannerSig != "") {
+            pct := EmoteDetect.SigMatch(rect, EmoteDetect.BannerSig, 0, 1, 36)
+            EmoteDetect.LastMatch := pct
+            if (pct >= EmoteDetect.BannerThreshold) {
+                EmoteDetect.LastFound := true
+                EmoteDetect.LastWhere := "gelerntes Banner passt (" pct "%)"
+                return true
+            }
+            EmoteDetect.LastWhere := "gelerntes Banner passt nicht (" pct "% von "
+                . EmoteDetect.BannerThreshold "% noetig)"
+            return false
+        }
+        ; 2) Ohne Anlernen: automatische Suche nach einem flaechigen Rechteck.
         area := EmoteDetect.SearchArea(rect)
         snap := MvsdScreen.Grab(area.Left, area.Top, area.Width, area.Height)
         if !snap {
@@ -323,21 +353,132 @@ class EmoteDetect {
         return true
     }
 
-    ; Lernt das Banner aus dem aktuellen Bild (waehrend es sichtbar ist).
-    ; Liefert {Ok: bool, Text: Beschreibung}.
-    static Learn(rect) {
-        wasLearned := EmoteDetect.Learned.Has
-        EmoteDetect.Learned.Has := false
-        found := EmoteDetect.Scan(rect)
-        EmoteDetect.Learned.Has := wasLearned
-        if !found
-            return {Ok: false, Text: "Kein Banner gefunden (" EmoteDetect.LastWhere "). Bitte druecken, solange das Sieg-Banner sichtbar ist."}
-        rgb := EmoteDetect.RgbOf(EmoteDetect.LastColor)
-        EmoteDetect.Learned := {Has: true, R: rgb.R, G: rgb.G, B: rgb.B, Tol: 18,
-            RelY: EmoteDetect.LastRelY, RelH: EmoteDetect.LastRelH}
-        return {Ok: true, Text: "Banner gelernt: " EmoteDetect.ColorText(EmoteDetect.LastColor)
-            . ", Hoehe " EmoteDetect.LastRows " Zeilen, Position "
-            . Round(EmoteDetect.LastRelY * 100) "% von oben."}
+    ; Bild-Raster eines Teilbereichs (topFrac..bottomFrac der Fensterhoehe).
+    static SigSampleRegion(rect, topFrac, bottomFrac, rows) {
+        h := Round(rect.Height * (bottomFrac - topFrac))
+        if (h < 8)
+            return false
+        return MvsdScreen.SampleGrid(rect.Left, rect.Top + Round(rect.Height * topFrac),
+            rect.Width, h, EmoteDetect.SigCols, rows)
+    }
+
+    ; Vollstaendiges Raster des ganzen Fensters (32 x 32) - wird beim Anlernen
+    ; SOFORT beim Tastendruck aufgenommen.
+    static CaptureFullGrid(rect) {
+        return EmoteDetect.SigSampleRegion(rect, 0, 1, EmoteDetect.SigRowsFull)
+    }
+
+    static SigEncode(grid) {
+        s := ""
+        for c in grid
+            s .= Format("{:02X}{:02X}{:02X}", c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF)
+        return s
+    }
+
+    static SigDecode(str) {
+        if (Mod(StrLen(str), 6) != 0)
+            return false
+        grid := []
+        i := 1
+        while (i < StrLen(str)) {
+            r := Integer("0x" SubStr(str, i, 2))
+            g := Integer("0x" SubStr(str, i + 2, 2))
+            b := Integer("0x" SubStr(str, i + 4, 2))
+            grid.Push(r | (g << 8) | (b << 16))
+            i += 6
+        }
+        return grid
+    }
+
+    ; Zeilen einer gespeicherten Signatur.
+    static SigRowsOf(str) {
+        return StrLen(str) / (6 * EmoteDetect.SigCols)
+    }
+
+    ; Wie gut passt der aktuelle Bildschirm zur gespeicherten Signatur?
+    ; Rueckgabe: Prozent 0-100, -1 = Messung nicht moeglich.
+    ; Die Zeilenzahl ergibt sich aus der Signatur: Sie deckt den Bereich von
+    ; oben bis (rows / SigRowsFull) der Fensterhoehe ab.
+    static SigMatch(rect, sigStr, topFrac, bottomFrac, tol := 36) {
+        base := EmoteDetect.SigDecode(sigStr)
+        if !base
+            return -1
+        rows := StrLen(sigStr) / (6 * EmoteDetect.SigCols)
+        if (rows < 1 || Mod(rows, 1) != 0)
+            return -1
+        ; Feste Ableitung: Bereich [0 .. rows/SigRowsFull] der Fensterhoehe.
+        ownTop := 0
+        ownBottom := rows / EmoteDetect.SigRowsFull
+        if (ownBottom <= 0 || ownBottom > 1)
+            return -1
+        now := EmoteDetect.SigSampleRegion(rect, ownTop, ownBottom, rows)
+        if !now || now.Length != base.Length
+            return -1
+        ok := 0
+        for i, c in now {
+            if EmoteDetect.NearColor(c, base[i], tol)
+                ok++
+        }
+        return Round(100 * ok / now.Length)
+    }
+
+    ; Nimmt das Sieg-Banner-Raster auf (sofort, ohne Dialog).
+    static CaptureBannerFrame(rect) {
+        grid := EmoteDetect.CaptureFullGrid(rect)
+        if !grid
+            return false
+        return {Grid: grid, Width: EmoteDetect.SigCols, Height: EmoteDetect.SigRowsFull}
+    }
+
+    ; Speichert den Teil des aufgenommenen Rasters bis zur gewaehlten
+    ; Unterkante (Anteil der Fensterhoehe, 0..1).
+    static LearnFromFrame(frame, bottomFrac) {
+        if !frame || !frame.Grid
+            return {Ok: false, Text: "Kein Bild aufgenommen."}
+        rows := Round(bottomFrac * EmoteDetect.SigRowsFull)
+        if (rows < 3)
+            rows := 3
+        if (rows > EmoteDetect.SigRowsFull)
+            rows := EmoteDetect.SigRowsFull
+        cols := EmoteDetect.SigCols
+        part := []
+        Loop rows {
+            r := A_Index - 1
+            Loop cols
+                part.Push(frame.Grid[r * cols + A_Index])
+        }
+        EmoteDetect.BannerSig := EmoteDetect.SigEncode(part)
+        EmoteDetect.BannerRows := rows
+        return {Ok: true, Rows: rows,
+            Text: "Sieg-Banner gespeichert: " cols " x " rows " Messpunkte (obere "
+                . Round(100 * rows / EmoteDetect.SigRowsFull) "% des Fensters)."}
+    }
+
+    ; Lernt das Emote-Rad und die Klickposition: wahrend das Rad offen ist,
+    ; mit der Maus auf dem gewuenschten Emote, die Lerntaste druecken.
+    static LearnWheel(rect, px, py) {
+        grid := EmoteDetect.SigSampleRegion(rect, 0.15, 0.85, EmoteDetect.SigRows)
+        if !grid
+            return {Ok: false, Text: "Das Bild konnte nicht gelesen werden."}
+        if (px < rect.Left || py < rect.Top || px >= rect.Left + rect.Width || py >= rect.Top + rect.Height)
+            return {Ok: false, Text: "Die Maus muss ueber dem Spielfenster stehen."}
+        EmoteDetect.WheelSig := EmoteDetect.SigEncode(grid)
+        EmoteDetect.ClickRelX := (px - rect.Left) / rect.Width
+        EmoteDetect.ClickRelY := (py - rect.Top) / rect.Height
+        return {Ok: true, Text: "Rad und Klickposition gespeichert (Klick bei "
+            . Round(EmoteDetect.ClickRelX * 100) "% / " Round(EmoteDetect.ClickRelY * 100) "% des Fensters)."}
+    }
+
+    ; Klickpunkt aus der gelernten relativen Position.
+    static LearnedClickPoint(rect) {
+        return {X: rect.Left + Round(rect.Width * EmoteDetect.ClickRelX),
+                Y: rect.Top + Round(rect.Height * EmoteDetect.ClickRelY)}
+    }
+
+    static LearnText() {
+        banner := EmoteDetect.BannerSig != "" ? "Sieg-Banner gelernt (" EmoteDetect.BannerRows " Zeilen)" : "Sieg-Banner nicht gelernt"
+        wheel := EmoteDetect.WheelSig != "" ? "Rad gelernt" : "Rad nicht gelernt"
+        return banner " · " wheel
     }
 
     ; Anteil der Messpunkte, die sich gegenueber der Referenz geaendert haben.
@@ -445,7 +586,25 @@ class EmoteDetect {
                     EmoteDetect.Rule.%key% := Integer(raw)
             }
         }
-        ; Gelerntes Banner: nur uebernehmen, wenn alle Werte da und plausibel sind.
+        ; Angelernte Bild-Raster (2.6): haben Vorrang vor allem anderen.
+        try {
+            sig := IniRead(ini, section, "BannerSig", "")
+            rows := EmoteDetect.SigRowsOf(sig)
+            if (sig != "" && rows >= 3 && rows <= EmoteDetect.SigRowsFull && Mod(rows, 1) = 0) {
+                EmoteDetect.BannerSig := sig
+                EmoteDetect.BannerRows := rows
+            }
+            wsig := IniRead(ini, section, "WheelSig", "")
+            if (wsig != "" && StrLen(wsig) = EmoteDetect.SigCols * EmoteDetect.SigRows * 6)
+                EmoteDetect.WheelSig := wsig
+            cx := IniRead(ini, section, "ClickRelX", "")
+            cy := IniRead(ini, section, "ClickRelY", "")
+            if (cx != "" && cy != "" && cx + 0 >= 0 && cx + 0 <= 1 && cy + 0 >= 0 && cy + 0 <= 1) {
+                EmoteDetect.ClickRelX := cx + 0
+                EmoteDetect.ClickRelY := cy + 0
+            }
+        }
+        ; Gelerntes Farbe-Banner (2.5): nur uebernehmen, wenn alle Werte da sind.
         try {
             r := IniRead(ini, section, "BannerR", "")
             g := IniRead(ini, section, "BannerG", "")
@@ -464,10 +623,4 @@ class EmoteDetect {
         return true
     }
 
-    static LearnText() {
-        if !EmoteDetect.Learned.Has
-            return "kein Banner angelernt - automatische Suche"
-        l := EmoteDetect.Learned
-        return Format("gelernt: R{} G{} B{}, ab {}% Hoehe", l.R, l.G, l.B, Round(l.RelY * 100))
-    }
 }

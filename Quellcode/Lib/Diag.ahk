@@ -7,7 +7,7 @@
 ; Kein Netzwerk, kein Spielspeicher, nur Bildschirmfarben des eigenen Fensters.
 
 class MvsdDiag {
-    static Report(hwnd) {
+    static Report(hwnd, learnText := "") {
         rect := EmoteDetect.ClientOf(hwnd)
         out := []
         out.Push("MVSD Maus - Diagnose der Sieg-Erkennung")
@@ -18,6 +18,7 @@ class MvsdDiag {
             return out
         }
         out.Push("Fensterbereich: " rect.Width " x " rect.Height " bei " rect.Left "," rect.Top)
+        out.Push("Lernstand: " (learnText != "" ? learnText : EmoteDetect.LearnText()))
         out.Push("")
         out.Push("0) Selbsttest der Bildschirmaufnahme")
         snap := MvsdScreen.Grab(rect.Left, rect.Top, 200, 120)
@@ -40,7 +41,7 @@ class MvsdDiag {
             . "   Breite: " EmoteDetect.LastRunPct "% von noetig " EmoteDetect.Rule.MinRunPct "%")
         if (EmoteDetect.LastRows > 0)
             out.Push("   Farbe des Laufs: " EmoteDetect.ColorText(EmoteDetect.LastColor))
-        out.Push("   Banner-Lage: " EmoteDetect.LearnText())
+        out.Push("   Vergleich: " (EmoteDetect.LastMatch >= 0 ? EmoteDetect.LastMatch "% (noetig " EmoteDetect.BannerThreshold "%)" : "kein gelerntes Banner"))
         out.Push("")
         out.Push("1b) Bewegung im Bild (Emote-Rad-Erkennung)")
         base := EmoteDetect.Sample(rect)
@@ -161,10 +162,10 @@ class MvsdDiag {
     }
 
     ; Schreibt den Bericht als Datei und in die Zwischenablage.
-    static Save(hwnd) {
+    static Save(hwnd, learnText := "") {
         text := ""
         try {
-            for line in MvsdDiag.Report(hwnd)
+            for line in MvsdDiag.Report(hwnd, learnText)
                 text .= line "`r`n"
         } catch as err {
             text .= "FEHLER in der Diagnose: " err.Message " (Zeile " err.Line ")`r`n"
