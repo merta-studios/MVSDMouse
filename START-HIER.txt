@@ -1,45 +1,33 @@
-MVSD MAUS 2.6.0 – UPDATE
-=======================
+MVSD MAUS 2.7.0 – WICHTIGES UPDATE
+==================================
 
-WARUM es vorher nicht ging: Die Erkennung hat die Farbe des Sieg-Banners
-GERATEN. Jetzt wird sie angelernt - zwei einmalige Schritte.
+Die Ablaufdatei hat den Fehler gezeigt: Die App lief ohne gelerntes Banner
+weiter mit der alten Farb-/Streifen-Suche. Gruene und beige Bildbereiche
+wurden faelschlich als Banner gewertet. Ausserdem wurde JEDE Bildbewegung
+als offenes Emote-Rad gewertet. Beides ist jetzt gesperrt.
 
-SCHRITT 1: Sieg-Banner anlernen      Strg + Umschalt + F7
----------------------------------------------------------
-1. Ins Spiel gehen und eine Runde gewinnen (oder ein Sieg-Banner sehen).
-2. Sobald das Banner da ist: Strg + Umschalt + F7 druecken.
-3. Ein Dialog erscheint. Die Maus UNTER das Banner stellen (an die Stelle,
-   wo das Banner aufhoert).
-4. Leertaste druecken. Fertig - das Banner ist gespeichert.
-   (Abbrechen: Esc.)
+Bis beide Vorlagen gelernt sind, drueckt die Automatik R NICHT und klickt
+NICHTS. Das ist absichtlich sicherer als mitten im Spiel das Rad zu oeffnen.
 
-Ab jetzt loest nur noch dieses Bild das Emote aus. Gruene Buesche, Gras und
-andere helle oder dunkle Stellen koennen nicht mehr ausloesen.
+1) Bannerkasten lernen – Strg + Umschalt + F7
+------------------------------------------------
+Waehrend ROUND / WON sichtbar ist, druecken. Das Spielbild wird sofort
+aufgenommen und automatisch nur der ROUND/WON-Kasten aus dem Screenshot
+(x=43-57 %, y=18-25 % des Fensters) als 32x16-Bildraster gelernt.
+Kein zweiter Dialog. Die automatische Farb-Streifen-Suche ist gesperrt.
 
-SCHRITT 2: Emote-Rad anlernen        Strg + Umschalt + F6
----------------------------------------------------------
-1. Im Spiel das Emote-Rad mit R oeffnen.
-2. Die Maus auf das Emote stellen, das automatisch kommen soll.
-3. Strg + Umschalt + F6 druecken. Fertig.
+2) Emote-Rad lernen – Strg + Umschalt + F6
+-----------------------------------------
+Rad mit R oeffnen, Maus auf das gewuenschte Emote bewegen und druecken.
+Der Ablauf klickt spaeter nur, wenn das gelernte Rad wirklich passt, und
+klickt auf die gespeicherte Mausposition. Bildbewegung allein reicht nicht.
 
-Der Ablauf oeffnet das Rad, wartet bis es wirklich offen ist, klickt genau
-diese Stelle an und setzt die Maus zurueck.
-
-TESTEN ohne Sieg: Strg + Umschalt + F10 fuehrt den Ablauf sofort aus
-(z. B. in der Lobby). Strg + Umschalt + F11 macht dasselbe ohne Tastensperre.
-
-Wenn etwas nicht kommt: Tray-Symbol -> "Emote-Ablauf anzeigen ...".
-Dort steht, ob das Banner passt, wie gut das Rad passt und wohin geklickt wurde.
-
-TASTEN
-------
-Strg + Umschalt + F6   Emote-Rad + Klickposition anlernen
-Strg + Umschalt + F7   Sieg-Banner anlernen
-Strg + Umschalt + F9   Diagnose
-Strg + Umschalt + F10  Emote sofort ausfuehren
-Strg + Umschalt + F11  Test ohne Tastensperre
-Strg + Umschalt + F12  Not-Aus
-F8                     MVSD Modus ein / aus
+Diagnose – Strg + Umschalt + F9
+-------------------------------
+Der Bericht wird in die Zwischenablage kopiert. Wenn die Datei nicht
+wirklich geschrieben wurde, zeigt die App jetzt klar den Schreibfehler statt
+einen nicht vorhandenen Pfad zu behaupten. Hier im Chat kannst du direkt
+Strg+V einfuegen.
 
 SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 -------------------------------------------
@@ -51,7 +39,7 @@ SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
 4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
 5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
-6. Im Fenster muss v2.6.0 stehen.
+6. Im Fenster muss v2.7.0 stehen.
 
 Ab 2.2.2 wird die alte installierte Kopie schon beim Start automatisch ersetzt.
 Läuft noch die alte Fassung im Hintergrund, fragt das Programm, ob es sie beenden
