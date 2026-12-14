@@ -2,23 +2,9 @@
 ; Lokale Entdeckung (Bildschirmfarben), keine Netzwerkverbindung, kein
 ; Spielspeicher, kein Roblox-Protokoll, keine Anti-Cheat-Umgehung.
 ;
-; Warum die Erkennung neu gebaut wurde:
-; Die alte Fassung zaehlte einzelne gruene Bildpunkte in einem riesigen
-; Bereich (15-85 % Breite, 5-50 % Hoehe). Gruene Buesche, Gras, Farne und
-; HUD-Elemente lieferten damit schon ohne Banner genug Treffer - das Rad ging
-; mitten in der Runde auf. Gleichzeitig reichte ein einzelner Messpunkt nicht,
-; um das echte Banner sicher zu erkennen.
-;
-; Neue Grundlage: Das Banner ist ein FLACHES, BREITES Rechteck mit einem
-; einzigen Farbton. Gesucht wird deshalb der laengste zusammenhaengende Lauf
-; gleichfarbiger Punkte je Zeile (Toleranz je Kanal) und daraus ein Block aus
-; mehreren Zeilen. Gras ist strukturiert und bricht den Lauf sofort ab. Zusaetzlich
-; muss das Muster mehrere Messungen lang stehen (kein Zufallstreffer) und vorher
-; eine Weile abwesend gewesen sein (kein Dauerfeuer).
-;
-; Zusatz: Mit Strg+Umschalt+F7 wird das Banner einmal "angelernt": Farbe,
-; Position und Hoehe aus dem echten Bildschirm. Danach sucht die Erkennung nur
-; noch an dieser Stelle nach genau dieser Farbe.
+; Banner-/Emote-Erkennung: fail-closed Bildvorlagenvergleich.
+; Nur der kompakte ROUND/WON-Kasten wird gelernt und verglichen. Keine
+; Farb-Streifen-Heuristik und keine Bildbewegung als Ersatz fuer einen Treffer.
 
 ; Bildschirmaufnahme eines rechteckigen Bereichs.
 class MvsdScreen {
@@ -121,6 +107,44 @@ class MvsdScreen {
         return out
     }
 
+    ; Liest ein Raster aus einer bereits aufgenommenen Bitmap. Verwendet
+    ; StretchBlt mit HALFTONE, identisch zu SampleGrid, aber ohne neue Aufnahme.
+    static SampleGridFromSnap(snap, x, y, w, h, cols, rows) {
+        if !snap || w < 1 || h < 1
+            return false
+        memDC := DllCall("CreateCompatibleDC", "Ptr", 0, "Ptr")
+        if !memDC
+            return false
+        bi := Buffer(40, 0)
+        NumPut("UInt", 40, bi, 0), NumPut("Int", cols, bi, 4), NumPut("Int", -rows, bi, 8)
+        NumPut("UShort", 1, bi, 12), NumPut("UShort", 32, bi, 14)
+        pBits := 0
+        hbm := DllCall("CreateDIBSection", "Ptr", memDC, "Ptr", bi, "UInt", 0,
+            "Ptr*", &pBits, "Ptr", 0, "UInt", 0, "Ptr")
+        if !hbm {
+            DllCall("DeleteDC", "Ptr", memDC)
+            return false
+        }
+        old := DllCall("SelectObject", "Ptr", memDC, "Ptr", hbm, "Ptr")
+        ; Grab() stellt nach der Aufnahme sein urspruengliches Bitmap im
+        ; Quell-DC wieder her. Fuer die gespeicherte Momentaufnahme muss deren
+        ; DIB vor dem StretchBlt erneut ausgewaehlt werden.
+        srcOld := DllCall("SelectObject", "Ptr", snap.MemDC, "Ptr", snap.Bitmap, "Ptr")
+        DllCall("SetStretchBltMode", "Ptr", memDC, "Int", 4)
+        ok := DllCall("StretchBlt", "Ptr", memDC, "Int", 0, "Int", 0, "Int", cols, "Int", rows,
+            "Ptr", snap.MemDC, "Int", x, "Int", y, "Int", w, "Int", h, "UInt", 0x00CC0020, "Int")
+        DllCall("SelectObject", "Ptr", snap.MemDC, "Ptr", srcOld)
+        DllCall("SelectObject", "Ptr", memDC, "Ptr", old)
+        out := false
+        if ok {
+            out := []
+            Loop rows * cols
+                out.Push(NumGet(pBits, (A_Index - 1) * 4, "UInt") & 0xFFFFFF)
+        }
+        DllCall("DeleteObject", "Ptr", hbm), DllCall("DeleteDC", "Ptr", memDC)
+        return out
+    }
+
     static Free(snap) {
         if !snap
             return
@@ -152,14 +176,19 @@ class EmoteDetect {
 
     ; Angelernte Signaturen (Bild-Raster statt Farbregel). Leer = nicht gelernt.
     static BannerSig := ""
-    static BannerRows := 0
+    static BannerRows := 16
+    ; ROUND/WON-Kasten aus dem echten Nutzer-Screenshot (1568x978), relativ
+    ; zum Spielfenster: nur Textkasten, nicht Totenkopf oder Gruen im Bild.
+    static BannerLeft := 0.43
+    static BannerTop := 0.18
+    static BannerWidth := 0.14
+    static BannerHeight := 0.07
     static WheelSig := ""
     static ClickRelX := 0.5
     static ClickRelY := 0.25
     static SigCols := 32
     static SigRows := 16
-    static SigRowsFull := 32
-    static BannerThreshold := 62
+    static BannerThreshold := 78
     static WheelThreshold := 55
 
     ; Grundregeln. Tol = Farbtoleranz je Kanal, MinRows = zusammenhaengende
@@ -232,8 +261,8 @@ class EmoteDetect {
         return Format("R{:3} G{:3} B{:3}", rgb.R, rgb.G, rgb.B)
     }
 
-    ; Sucht das Banner. Rueckgabe true/false; Messwerte stehen in den
-    ; Last*-Feldern.
+    ; Fail-closed-Erkennung: ausschliesslich den gespeicherten ROUND/WON-
+    ; Ausschnitt vergleichen. Keine Farbsuche, kein Run-/Gruen-Fallback.
     static Scan(rect) {
         EmoteDetect.LastFound := false
         EmoteDetect.LastRows := 0
@@ -242,115 +271,31 @@ class EmoteDetect {
         EmoteDetect.LastRelY := 0
         EmoteDetect.LastRelH := 0
         EmoteDetect.LastMatch := -1
-        ; 1) Angelerntes Banner: Bild-Raster vergleichen. Das ist unabhaengig
-        ; von Farbe, Form und Hintergrund und braucht keine Annahme darueber,
-        ; wie das Banner aussieht.
-        if (EmoteDetect.BannerSig != "") {
-            pct := EmoteDetect.SigMatch(rect, EmoteDetect.BannerSig, 0, 1, 36)
-            EmoteDetect.LastMatch := pct
-            if (pct >= EmoteDetect.BannerThreshold) {
-                EmoteDetect.LastFound := true
-                EmoteDetect.LastWhere := "gelerntes Banner passt (" pct "%)"
-                return true
-            }
-            EmoteDetect.LastWhere := "gelerntes Banner passt nicht (" pct "% von "
-                . EmoteDetect.BannerThreshold "% noetig)"
+        if (EmoteDetect.BannerSig = "") {
+            EmoteDetect.LastWhere := "Sieg-Banner nicht angelernt - automatische Erkennung gesperrt"
             return false
         }
-        ; 2) Ohne Anlernen: automatische Suche nach einem flaechigen Rechteck.
-        area := EmoteDetect.SearchArea(rect)
-        snap := MvsdScreen.Grab(area.Left, area.Top, area.Width, area.Height)
-        if !snap {
-            EmoteDetect.LastWhere := "Aufnahme fehlgeschlagen"
+        now := EmoteDetect.SigSampleBox(rect, EmoteDetect.BannerLeft, EmoteDetect.BannerTop,
+            EmoteDetect.BannerWidth, EmoteDetect.BannerHeight, EmoteDetect.SigCols, EmoteDetect.SigRows)
+        base := EmoteDetect.SigDecode(EmoteDetect.BannerSig)
+        if !now || !base || now.Length != base.Length {
+            EmoteDetect.LastWhere := "Banner-Bildaufnahme fehlgeschlagen"
             return false
         }
-        rule := EmoteDetect.Rule
-        stepX := max(3, Round(area.Width / 96))
-        stepY := max(3, Round(area.Height / 44))
-        ; Zeilenweise den laengsten gleichfarbigen Lauf suchen. Der Vergleich
-        ; laeuft immer gegen die Farbe am Laufanfang, damit die Toleranz nicht
-        ; ueber die Zeile hinweg "wandert".
-        rowInfo := []
-        y := 0
-        while (y < snap.Height) {
-            runLen := 0
-            best := 0
-            runColor := -1
-            runStart := 0
-            bestStart := 0
-            bestEnd := 0
-            bestColor := -1
-            x := 0
-            while (x < snap.Width) {
-                color := MvsdScreen.Pixel(snap, x, y)
-                if (runColor >= 0 && EmoteDetect.NearColor(color, runColor, rule.Tol)) {
-                    runLen++
-                } else {
-                    runColor := color
-                    runLen := 1
-                    runStart := x
-                }
-                if (runLen > best) {
-                    best := runLen
-                    bestStart := runStart
-                    bestEnd := x
-                    bestColor := runColor
-                }
-                x += stepX
-            }
-            if (best >= 3) {
-                pct := Round(100 * (bestEnd - bestStart) / snap.Width)
-                if (pct >= rule.MinRunPct)
-                    rowInfo.Push({Y: y, Pct: pct, Color: bestColor})
-            }
-            y += stepY
+        ok := 0
+        for i, color in now {
+            if EmoteDetect.NearColor(color, base[i], 28)
+                ok++
         }
-        snapHeight := snap.Height
-        MvsdScreen.Free(snap)
-
-        ; Gruppiert aufeinanderfolgende Zeilen gleicher Farbe.
-        bestCount := 0
-        bestFrom := 0
-        bestTo := 0
-        i := 1
-        while (i <= rowInfo.Length) {
-            j := i
-            while (j < rowInfo.Length
-                && (rowInfo[j + 1].Y - rowInfo[j].Y) <= (stepY * 2)
-                && EmoteDetect.NearColor(rowInfo[j + 1].Color, rowInfo[i].Color, rule.Tol * 2))
-                j++
-            if ((j - i + 1) > bestCount) {
-                bestCount := j - i + 1
-                bestFrom := i
-                bestTo := j
-            }
-            i := j + 1
-        }
-        if (bestCount < rule.MinRows) {
-            EmoteDetect.LastRows := bestCount
-            EmoteDetect.LastWhere := "zu wenige zusammenhaengende Zeilen (" bestCount " von " rule.MinRows ")"
-            return false
-        }
-        first := rowInfo[bestFrom]
-        pct := first.Pct
-        ; Gelerntes Banner: Farbe muss dazu passen.
-        if EmoteDetect.Learned.Has {
-            l := EmoteDetect.Learned
-            rgb := EmoteDetect.RgbOf(first.Color)
-            if (Abs(rgb.R - l.R) > l.Tol || Abs(rgb.G - l.G) > l.Tol || Abs(rgb.B - l.B) > l.Tol) {
-                EmoteDetect.LastRows := bestCount
-                EmoteDetect.LastWhere := "Farbe weicht vom gelernten Banner ab"
-                return false
-            }
-        }
-        EmoteDetect.LastFound := true
-        EmoteDetect.LastRows := bestCount
+        pct := Round(100 * ok / now.Length)
+        EmoteDetect.LastMatch := pct
+        EmoteDetect.LastRows := EmoteDetect.SigRows
         EmoteDetect.LastRunPct := pct
-        EmoteDetect.LastColor := first.Color
-        EmoteDetect.LastWhere := "erkannt"
-        EmoteDetect.LastRelY := (area.Top - rect.Top + first.Y) / rect.Height
-        EmoteDetect.LastRelH := (bestCount * stepY) / rect.Height
-        return true
+        EmoteDetect.LastFound := pct >= EmoteDetect.BannerThreshold
+        EmoteDetect.LastWhere := EmoteDetect.LastFound
+            ? "ROUND/WON-Bild passt (" pct "% von " EmoteDetect.BannerThreshold "% noetig)"
+            : "ROUND/WON-Bild passt nicht (" pct "% von " EmoteDetect.BannerThreshold "% noetig)"
+        return EmoteDetect.LastFound
     }
 
     ; Bild-Raster eines Teilbereichs (topFrac..bottomFrac der Fensterhoehe).
@@ -362,10 +307,15 @@ class EmoteDetect {
             rect.Width, h, EmoteDetect.SigCols, rows)
     }
 
-    ; Vollstaendiges Raster des ganzen Fensters (32 x 32) - wird beim Anlernen
-    ; SOFORT beim Tastendruck aufgenommen.
-    static CaptureFullGrid(rect) {
-        return EmoteDetect.SigSampleRegion(rect, 0, 1, EmoteDetect.SigRowsFull)
+    ; Raster eines gelernten Rechtecks (Koordinaten relativ zum Client).
+    static SigSampleBox(rect, left, top, width, height, cols, rows) {
+        x := rect.Left + Round(rect.Width * left)
+        y := rect.Top + Round(rect.Height * top)
+        w := Round(rect.Width * width)
+        h := Round(rect.Height * height)
+        if (w < 12 || h < 8)
+            return false
+        return MvsdScreen.SampleGrid(x, y, w, h, cols, rows)
     }
 
     static SigEncode(grid) {
@@ -397,8 +347,6 @@ class EmoteDetect {
 
     ; Wie gut passt der aktuelle Bildschirm zur gespeicherten Signatur?
     ; Rueckgabe: Prozent 0-100, -1 = Messung nicht moeglich.
-    ; Die Zeilenzahl ergibt sich aus der Signatur: Sie deckt den Bereich von
-    ; oben bis (rows / SigRowsFull) der Fensterhoehe ab.
     static SigMatch(rect, sigStr, topFrac, bottomFrac, tol := 36) {
         base := EmoteDetect.SigDecode(sigStr)
         if !base
@@ -406,12 +354,12 @@ class EmoteDetect {
         rows := StrLen(sigStr) / (6 * EmoteDetect.SigCols)
         if (rows < 1 || Mod(rows, 1) != 0)
             return -1
-        ; Feste Ableitung: Bereich [0 .. rows/SigRowsFull] der Fensterhoehe.
-        ownTop := 0
-        ownBottom := rows / EmoteDetect.SigRowsFull
-        if (ownBottom <= 0 || ownBottom > 1)
+        ; Die angegebene Region ist Teil des Signaturformats. Das Rad wird
+        ; aus 15..85 % Hoehe gelernt und muss exakt aus demselben Ausschnitt
+        ; verglichen werden (frueher wurde faelschlich die obere Haelfte genutzt).
+        if (topFrac < 0 || bottomFrac > 1 || bottomFrac <= topFrac)
             return -1
-        now := EmoteDetect.SigSampleRegion(rect, ownTop, ownBottom, rows)
+        now := EmoteDetect.SigSampleRegion(rect, topFrac, bottomFrac, rows)
         if !now || now.Length != base.Length
             return -1
         ok := 0
@@ -424,34 +372,39 @@ class EmoteDetect {
 
     ; Nimmt das Sieg-Banner-Raster auf (sofort, ohne Dialog).
     static CaptureBannerFrame(rect) {
-        grid := EmoteDetect.CaptureFullGrid(rect)
-        if !grid
+        snap := MvsdScreen.Grab(rect.Left, rect.Top, rect.Width, rect.Height)
+        if !snap
             return false
-        return {Grid: grid, Width: EmoteDetect.SigCols, Height: EmoteDetect.SigRowsFull}
+        return {Snap: snap, Rect: rect}
     }
 
-    ; Speichert den Teil des aufgenommenen Rasters bis zur gewaehlten
-    ; Unterkante (Anteil der Fensterhoehe, 0..1).
-    static LearnFromFrame(frame, bottomFrac) {
-        if !frame || !frame.Grid
+    ; Lernt den vom Benutzer markierten Banner-Ausschnitt aus dem SOFORT
+    ; beim Tastendruck aufgenommenen Vollbild. Damit bleibt die Aufnahme
+    ; scharf genug, auch wenn der Dialog danach Zeit kostet.
+    static LearnFromFrame(frame, left, top, width, height) {
+        if !frame || !frame.Snap
             return {Ok: false, Text: "Kein Bild aufgenommen."}
-        rows := Round(bottomFrac * EmoteDetect.SigRowsFull)
-        if (rows < 3)
-            rows := 3
-        if (rows > EmoteDetect.SigRowsFull)
-            rows := EmoteDetect.SigRowsFull
-        cols := EmoteDetect.SigCols
-        part := []
-        Loop rows {
-            r := A_Index - 1
-            Loop cols
-                part.Push(frame.Grid[r * cols + A_Index])
-        }
-        EmoteDetect.BannerSig := EmoteDetect.SigEncode(part)
-        EmoteDetect.BannerRows := rows
-        return {Ok: true, Rows: rows,
-            Text: "Sieg-Banner gespeichert: " cols " x " rows " Messpunkte (obere "
-                . Round(100 * rows / EmoteDetect.SigRowsFull) "% des Fensters)."}
+        if (width < 0.04 || height < 0.04 || left < 0 || top < 0 || left + width > 1 || top + height > 1)
+            return {Ok: false, Text: "Der markierte Bereich ist ungueltig oder zu klein."}
+        x := Round(frame.Snap.Width * left)
+        y := Round(frame.Snap.Height * top)
+        w := Round(frame.Snap.Width * width)
+        h := Round(frame.Snap.Height * height)
+        grid := MvsdScreen.SampleGridFromSnap(frame.Snap, x, y, w, h,
+            EmoteDetect.SigCols, EmoteDetect.SigRows)
+        MvsdScreen.Free(frame.Snap)
+        if !grid
+            return {Ok: false, Text: "Das Banner-Raster konnte nicht gelesen werden."}
+        EmoteDetect.BannerSig := EmoteDetect.SigEncode(grid)
+        EmoteDetect.BannerRows := EmoteDetect.SigRows
+        EmoteDetect.BannerLeft := left
+        EmoteDetect.BannerTop := top
+        EmoteDetect.BannerWidth := width
+        EmoteDetect.BannerHeight := height
+        return {Ok: true, Rows: EmoteDetect.BannerRows,
+            Text: "Banner-Ausschnitt gespeichert: " EmoteDetect.SigCols " x " EmoteDetect.SigRows
+                " Pixelraster bei " Round(100 * left) "%," Round(100 * top) "% ("
+                . Round(100 * width) " x " Round(100 * height) "% des Spielfensters)."}
     }
 
     ; Lernt das Emote-Rad und die Klickposition: wahrend das Rad offen ist,
@@ -476,7 +429,7 @@ class EmoteDetect {
     }
 
     static LearnText() {
-        banner := EmoteDetect.BannerSig != "" ? "Sieg-Banner gelernt (" EmoteDetect.BannerRows " Zeilen)" : "Sieg-Banner nicht gelernt"
+        banner := EmoteDetect.BannerSig != "" ? "Sieg-Banner-Rahmen gelernt (" EmoteDetect.SigCols "x" EmoteDetect.SigRows ")" : "Sieg-Banner nicht gelernt"
         wheel := EmoteDetect.WheelSig != "" ? "Rad gelernt" : "Rad nicht gelernt"
         return banner " · " wheel
     }
@@ -590,9 +543,21 @@ class EmoteDetect {
         try {
             sig := IniRead(ini, section, "BannerSig", "")
             rows := EmoteDetect.SigRowsOf(sig)
-            if (sig != "" && rows >= 3 && rows <= EmoteDetect.SigRowsFull && Mod(rows, 1) = 0) {
+            sigVer := IniRead(ini, section, "BannerSigV", "0")
+            if (sigVer = "2" && sig != "" && rows = EmoteDetect.SigRows && StrLen(sig) = EmoteDetect.SigCols * EmoteDetect.SigRows * 6) {
                 EmoteDetect.BannerSig := sig
-                EmoteDetect.BannerRows := rows
+                EmoteDetect.BannerRows := EmoteDetect.SigRows
+                bl := IniRead(ini, section, "BannerLeft", "0.40") + 0
+                bt := IniRead(ini, section, "BannerTop", "0.14") + 0
+                bw := IniRead(ini, section, "BannerWidth", "0.20") + 0
+                bh := IniRead(ini, section, "BannerHeight", "0.14") + 0
+                if (bl >= 0 && bt >= 0 && bw > 0.04 && bh > 0.04 && bl + bw <= 1 && bt + bh <= 1) {
+                    EmoteDetect.BannerLeft := bl
+                    EmoteDetect.BannerTop := bt
+                    EmoteDetect.BannerWidth := bw
+                    EmoteDetect.BannerHeight := bh
+                } else
+                    EmoteDetect.BannerSig := ""
             }
             wsig := IniRead(ini, section, "WheelSig", "")
             if (wsig != "" && StrLen(wsig) = EmoteDetect.SigCols * EmoteDetect.SigRows * 6)

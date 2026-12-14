@@ -1,3 +1,40 @@
+MVSD MAUS 2.7.0
+===============
+
+Ursache mit echter Ablaufdatei bestaetigt:
+- Jede der vielen Zeilen "Sieg-Banner erkannt (4-13 Zeilen ...)" stammte aus
+  der alten Farb-/Streifen-Heuristik. Ein gelerntes Banner meldet stattdessen
+  einen Rastervergleich; beim Nutzer war BannerSig also leer/nicht geladen.
+- "Rad offen (Bildaenderung 35-72%)" war kein Rad-Nachweis. Jede Bildbewegung
+  wurde als Rad gewertet; bei erkanntem Panel wurde der Wert sogar auf 40%
+  gesetzt. Das erklaert Gruen-Treffer mitten in der Runde.
+- "Klick auf top" / wechselnde Koordinaten stammten vom geratenen Slot,
+  nicht von einem gespeicherten Emote-Ziel.
+- Die fehlende Diagnose-Datei wurde durch Save() verschleiert: Fehler beim
+  Schreiben wurden geschluckt und trotzdem ein Pfad als vorhanden ausgegeben.
+
+Korrekturen:
+- **Fail closed:** Ohne angelerntes Banner wird die Farb-Heuristik nicht mehr
+  ausgefuehrt. Ohne Banner UND Rad-Signatur wird R gar nicht gesendet; somit
+  kann kein zufaelliger Treffer das Rad mitten in einer Runde oeffnen.
+- Banner-Lernen nimmt das Vollbild sofort beim Hotkey auf und schneidet
+  automatisch den ROUND/WON-Kasten aus dem gesendeten Screenshot aus
+  (relativ x=43-57 %, y=18-25 %). Kein weiterer Auswahl-Dialog, keine
+  Totenkopf-/Szenenflaeche. Verglichen wird ein 32x16 Bildraster genau dieses
+  Ausschnitts, nicht ein grober Streifen ueber die ganze obere Bildschirmhaelfte.
+- Rad-Lernen ist jetzt ebenso strikt: Nur die passende Rad-Signatur darf
+  einen Klick ausloesen. Bewegung, Panel-Farbpunkte oder geratenes Slotwort
+  reichen nicht. SigMatch vergleicht denselben Ausschnitt (15-85 % Hoehe),
+  aus dem WheelSig gelernt wurde.
+- Diagnose meldet Erfolg/Fehler des Dateischreibens korrekt; wenn Schreiben
+  scheitert, wird nicht mehr behauptet, dass eine Datei existiert. Der Bericht
+  bleibt in der Zwischenablage.
+
+Das ist ein gezielter Bildvorlagenvergleich des ROUND/WON-Banners, keine
+semantische OCR. Er ist auf den vom Nutzer markierten Bannerkasten begrenzt.
+Beide Vorlagen muessen einmal neu angelernt werden, alte BannerSig-Daten aus
+2.6 werden bewusst nicht als Bannerkasten uebernommen.
+
 MVSD MAUS 2.6.0
 ===============
 

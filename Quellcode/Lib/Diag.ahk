@@ -31,32 +31,27 @@ class MvsdDiag {
             MvsdScreen.Free(snap)
         }
         out.Push("")
-        out.Push("1) Suchbereich des Banners (gelernt/automatisch)")
-        for line in MvsdDiag.Grid(rect)
-            out.Push(line)
+        out.Push("1) ROUND/WON-Vorlage (nur enger Bannerkasten, kein Gruen-Fallback)")
+        out.Push("   ROI relativ: x=" Round(EmoteDetect.BannerLeft * 100) "% y=" Round(EmoteDetect.BannerTop * 100)
+            . "% w=" Round(EmoteDetect.BannerWidth * 100) "% h=" Round(EmoteDetect.BannerHeight * 100) "%")
         found := EmoteDetect.Scan(rect)
         out.Push("   Ergebnis: " (found ? "BANNER ERKANNT" : "nicht erkannt")
             . "  (" EmoteDetect.LastWhere ")")
-        out.Push("   Zeilen: " EmoteDetect.LastRows " von noetig " EmoteDetect.Rule.MinRows
-            . "   Breite: " EmoteDetect.LastRunPct "% von noetig " EmoteDetect.Rule.MinRunPct "%")
-        if (EmoteDetect.LastRows > 0)
-            out.Push("   Farbe des Laufs: " EmoteDetect.ColorText(EmoteDetect.LastColor))
-        out.Push("   Vergleich: " (EmoteDetect.LastMatch >= 0 ? EmoteDetect.LastMatch "% (noetig " EmoteDetect.BannerThreshold "%)" : "kein gelerntes Banner"))
+        out.Push("   32x16-Raster: " (EmoteDetect.LastMatch >= 0 ? EmoteDetect.LastMatch "% Treffer von 512 Zellen; Schwellwert " EmoteDetect.BannerThreshold "%" : "keine gespeicherte Vorlage"))
         out.Push("")
         out.Push("1b) Bewegung im Bild (Emote-Rad-Erkennung)")
         base := EmoteDetect.Sample(rect)
         if base {
             Sleep(400)
-            out.Push("   Aenderung nach 400 ms: " EmoteDetect.ChangedPct(rect, base) "% (Ausloeser: 35 %)")
+            out.Push("   Aenderung nach 400 ms: " EmoteDetect.ChangedPct(rect, base) "% (nur Diagnose; KEIN Ausloeser)")
         } else {
             out.Push("   Messung nicht moeglich")
         }
         out.Push("")
-        out.Push("2) Haeufigste Farben im Suchbereich")
-        for line in MvsdDiag.TopColors(rect, 9)
-            out.Push("   " line)
+        out.Push("2) Emote-Panel: Panel-Farbpunkte werden NICHT als Rad-Nachweis genutzt.")
+        out.Push("   Der Ablauf klickt ausschliesslich bei Rad-Signatur >= " EmoteDetect.WheelThreshold "%.")
         out.Push("")
-        out.Push("3) Emote-Panel (Mitte)")
+        out.Push("3) Emote-Panel (nur Zusatzmessung, kein Ausloeser)")
         box := EmoteDetect.PanelBBox(rect)
         if box
             out.Push("   erkannt: " box.MinX "," box.MinY " bis " box.MaxX "," box.MaxY " (" box.Hits " Treffer)")
@@ -171,12 +166,19 @@ class MvsdDiag {
             text .= "FEHLER in der Diagnose: " err.Message " (Zeile " err.Line ")`r`n"
         }
         path := A_Temp "\MVSD-Diagnose.txt"
+        saved := false
+        saveError := ""
         try {
             if FileExist(path)
                 FileDelete(path)
             FileAppend(text, path, "UTF-8")
+            saved := FileExist(path) && FileGetSize(path) > 0
+            if !saved
+                saveError := "Die Datei wurde nach dem Schreiben nicht gefunden oder ist leer."
+        } catch as err {
+            saveError := err.Message
         }
         try A_Clipboard := text
-        return {Text: text, Path: path}
+        return {Text: text, Path: path, Saved: saved, Error: saveError}
     }
 }
