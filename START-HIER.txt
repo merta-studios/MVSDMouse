@@ -1,37 +1,45 @@
-MVSD MAUS 2.5.0 – UPDATE
+MVSD MAUS 2.6.0 – UPDATE
 =======================
 
-WAS SICH AM EMOTE-MODUL GEAENDERT HAT
--------------------------------------
-1. Es loest nicht mehr mitten in der Runde aus.
-   Gesucht wird jetzt ein flaechiges, breites Rechteck mit einem einzigen
-   Farbton - kein "irgendwo ist etwas gruen". Gras und Buesche fallen damit
-   heraus.
+WARUM es vorher nicht ging: Die Erkennung hat die Farbe des Sieg-Banners
+GERATEN. Jetzt wird sie angelernt - zwei einmalige Schritte.
 
-2. Es loest beim echten Sieg aus - auch wenn dein Banner anders aussieht.
-   Stelle dich einmal im Sieg vor das Banner und druecke Strg + Umschalt + F7.
-   Damit wird dein Banner angelernt (Farbe, Position, Hoehe). Danach sucht die
-   Erkennung nur noch dort.
+SCHRITT 1: Sieg-Banner anlernen      Strg + Umschalt + F7
+---------------------------------------------------------
+1. Ins Spiel gehen und eine Runde gewinnen (oder ein Sieg-Banner sehen).
+2. Sobald das Banner da ist: Strg + Umschalt + F7 druecken.
+3. Ein Dialog erscheint. Die Maus UNTER das Banner stellen (an die Stelle,
+   wo das Banner aufhoert).
+4. Leertaste druecken. Fertig - das Banner ist gespeichert.
+   (Abbrechen: Esc.)
 
-3. Es wird wirklich ein Emote gewaehlt.
-   Vorher wurde geklickt, bevor das Rad stand. Jetzt wartet der Ablauf, bis
-   sich das Bild sichtbar geaendert hat, und klickt dann den Slot an. Oeffnet
-   sich das Rad nicht, wird abgebrochen statt blind geklickt.
+Ab jetzt loest nur noch dieses Bild das Emote aus. Gruene Buesche, Gras und
+andere helle oder dunkle Stellen koennen nicht mehr ausloesen.
 
-4. W A S D und Leertaste werden wirklich gesperrt - inklusive bereits
-   gedrueckter Tasten - und nach spaetestens 15 s auf jeden Fall freigegeben.
+SCHRITT 2: Emote-Rad anlernen        Strg + Umschalt + F6
+---------------------------------------------------------
+1. Im Spiel das Emote-Rad mit R oeffnen.
+2. Die Maus auf das Emote stellen, das automatisch kommen soll.
+3. Strg + Umschalt + F6 druecken. Fertig.
+
+Der Ablauf oeffnet das Rad, wartet bis es wirklich offen ist, klickt genau
+diese Stelle an und setzt die Maus zurueck.
+
+TESTEN ohne Sieg: Strg + Umschalt + F10 fuehrt den Ablauf sofort aus
+(z. B. in der Lobby). Strg + Umschalt + F11 macht dasselbe ohne Tastensperre.
+
+Wenn etwas nicht kommt: Tray-Symbol -> "Emote-Ablauf anzeigen ...".
+Dort steht, ob das Banner passt, wie gut das Rad passt und wohin geklickt wurde.
 
 TASTEN
 ------
+Strg + Umschalt + F6   Emote-Rad + Klickposition anlernen
 Strg + Umschalt + F7   Sieg-Banner anlernen
-Strg + Umschalt + F9   Diagnose (zeigt auch das Messergebnis)
+Strg + Umschalt + F9   Diagnose
 Strg + Umschalt + F10  Emote sofort ausfuehren
 Strg + Umschalt + F11  Test ohne Tastensperre
 Strg + Umschalt + F12  Not-Aus
 F8                     MVSD Modus ein / aus
-
-Wenn ein Emote nicht kommt: Tray-Symbol -> "Emote-Ablauf anzeigen ...".
-Dort steht Schritt fuer Schritt, was gemessen und was geklickt wurde.
 
 SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 -------------------------------------------
@@ -43,7 +51,7 @@ SO AKTUALISIERST DU VON VERSION 2.1 ODER 2.2
 3. Diese ZIP in einen eigenen Ordner vollständig entpacken.
 4. BAUEN.bat doppelklicken. Sie erstellt MVSD-Maus.exe.
 5. DIESE NEUE EXE öffnen und „Modul aktivieren und Autostart einschalten“ wählen.
-6. Im Fenster muss v2.5.0 stehen.
+6. Im Fenster muss v2.6.0 stehen.
 
 Ab 2.2.2 wird die alte installierte Kopie schon beim Start automatisch ersetzt.
 Läuft noch die alte Fassung im Hintergrund, fragt das Programm, ob es sie beenden

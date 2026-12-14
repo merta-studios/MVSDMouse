@@ -10,7 +10,7 @@
 #Include Lib\Diag.ahk
 ;@Ahk2Exe-SetName MVSD Maus
 ;@Ahk2Exe-SetDescription Lokale Eingabehilfe mit manuellem 1/2-Modus
-;@Ahk2Exe-SetVersion 2.5.0.0
+;@Ahk2Exe-SetVersion 2.6.0.0
 ;@Ahk2Exe-SetCopyright MVSD Maus contributors; AutoHotkey runtime under GPL
 ;@Ahk2Exe-SetOrigFilename MVSD-Maus.exe
 
@@ -32,7 +32,7 @@ Persistent(true)
 SetWorkingDir(A_ScriptDir)
 SetKeyDelay(-1, -1)
 A_MaxHotkeysPerInterval := 300
-APP_VERSION := "2.5.0"
+APP_VERSION := "2.6.0"
 APP_TITLE := "MVSD Maus " APP_VERSION " – Einstellungen"
 SHOW_MESSAGE := 0x8001
 WM_CLOSE := 0x0010
@@ -749,7 +749,8 @@ CreateTray() {
     A_TrayMenu.Add("Fenster wiederherstellen", RestoreWindow)
     A_TrayMenu.Add("Startprotokoll anzeigen …", ShowStartLog)
     A_TrayMenu.Add("Emote-Ablauf anzeigen …", ShowEmoteLog)
-    A_TrayMenu.Add("Sieg-Banner anlernen (Strg+Umschalt+F7)", EmoteLearn)
+    A_TrayMenu.Add("Sieg-Banner anlernen (Strg+Umschalt+F7) …", EmoteLearn)
+    A_TrayMenu.Add("Emote-Rad anlernen (Strg+Umschalt+F6) …", EmoteLearnWheel)
     A_TrayMenu.Add("Fehlerprotokoll anzeigen …", ShowErrorLog)
     A_TrayMenu.Add("Zurücksetzen (Altlasten entfernen) …", EmergencyReset)
     A_TrayMenu.Add("Deinstallieren …", Uninstall)
@@ -1126,6 +1127,7 @@ StartRuntime() {
     ; nicht vorkommen.
     Hotkey("$^+F9", EmoteDiagnose, "On")
     Hotkey("$^+F7", EmoteLearn, "On")
+    Hotkey("$^+F6", EmoteLearnWheel, "On")
     Hotkey("$^+F10", EmoteManual, "On")
     Hotkey("$^+F11", EmoteTest, "On")
     App.Runtime := true
@@ -1156,6 +1158,7 @@ StopRuntime() {
         HotIf()
         Hotkey("$^+F12", "Off")
         Hotkey("$^+F7", "Off")
+        Hotkey("$^+F6", "Off")
         Hotkey("$^+F9", "Off")
         Hotkey("$^+F10", "Off")
         Hotkey("$^+F11", "Off")
@@ -1313,28 +1316,33 @@ EmoteDiagnose(*) {
         MsgBox("Bitte zuerst in Roblox das MVSD-Modus-Fenster aktivieren (F8, dann 1 oder 2), damit ein Fenster zum Messen da ist.", "MVSD Maus – Diagnose", "Iconi")
         return
     }
-    result := MvsdDiag.Save(hwnd)
+    result := MvsdDiag.Save(hwnd, EmoteDetect.LearnText())
+    wheelPct := -1
+    if (EmoteDetect.WheelSig != "") {
+        rectD := EmoteDetect.ClientOf(hwnd)
+        if rectD
+            wheelPct := EmoteDetect.SigMatch(rectD, EmoteDetect.WheelSig, 0.15, 0.85, 36)
+    }
     MsgBox("Diagnose erstellt:`n`n" result.Path
         . "`n`nDer Text liegt auch in der Zwischenablage - einfach hier einfuegen."
         . "`n`nMessung: " (EmoteDetect.LastFound ? "BANNER ERKANNT" : "nicht erkannt")
         . " - " EmoteDetect.LastWhere
         . "`nZeilen: " EmoteDetect.LastRows " von noetig " EmoteDetect.Rule.MinRows
         . " / Breite: " EmoteDetect.LastRunPct "% von noetig " EmoteDetect.Rule.MinRunPct "%"
-        . "`n" EmoteDetect.LearnText(),
+        . "`n" EmoteDetect.LearnText()
+        . "`nRad-Vergleich: " wheelPct "% (noetig: " EmoteDetect.WheelThreshold "%)",
         "MVSD Maus – Diagnose", "Iconi")
 }
 
 ; Lernt das echte Sieg-Banner an: einmal druecken, waehrend es sichtbar ist.
-; Danach sucht die Erkennung nur an dieser Stelle nach genau dieser Farbe.
+; WICHTIG: Das Bild wird SOFORT beim Tastendruck aufgenommen - ein Dialog
+; wuerde Zeit kosten, und in der Zeit ist das Banner weg. Der Dialog fragt
+; danach nur noch, bis wohin der Bildbereich reichen soll.
 EmoteLearn(*) {
-    global App, SETTINGS
-    hwnd := 0
-    if App.Mode.On && App.Mode.Window && MvsdWindows.Foreground() = App.Mode.Window
-        hwnd := App.Mode.Window
-    else if MvsdWindows.Foreground() && MvsdWindows.Foreground() != A_ScriptHwnd
-        hwnd := MvsdWindows.Foreground()
+    global App, SETTINGS, INSTALL_DIR
+    hwnd := EmoteDialogWindow()
     if !hwnd {
-        MsgBox("Bitte zuerst das Roblox-Fenster aktivieren und dann Strg+Umschalt+F7 druecken, solange das Sieg-Banner sichtbar ist.", "MVSD Maus - Banner anlernen", "Iconi")
+        MsgBox("Bitte das Roblox-Fenster aktivieren und dann Strg+Umschalt+F7 druecken, solange das Sieg-Banner sichtbar ist.", "MVSD Maus - Banner anlernen", "Iconi")
         return
     }
     rect := EmoteDetect.ClientOf(hwnd)
@@ -1342,23 +1350,109 @@ EmoteLearn(*) {
         MsgBox("Das Fenster konnte nicht gelesen werden.", "MVSD Maus - Banner anlernen", "Icon!")
         return
     }
-    result := EmoteDetect.Learn(rect)
+    ; 1) Sofort aufnehmen, bevor irgendetwas anderes passiert.
+    frame := EmoteDetect.CaptureBannerFrame(rect)
+    if !frame {
+        MsgBox("Das Bild konnte nicht aufgenommen werden.", "MVSD Maus - Banner anlernen", "Icon!")
+        return
+    }
+    LogEmoteTrace("Banner-Bild aufgenommen (" EmoteDetect.SigCols "x" EmoteDetect.SigRowsFull ")")
+    ; 2) Jetzt erst fragen, wie weit der Bereich reichen soll.
+    pick := EmotePickRegion(rect)
+    if !pick.Ok {
+        MsgBox(pick.Text, "MVSD Maus - Banner anlernen", "Iconi")
+        return
+    }
+    result := EmoteDetect.LearnFromFrame(frame, pick.Bottom)
     if !result.Ok {
         MsgBox(result.Text, "MVSD Maus - Banner anlernen", "Icon!")
         return
     }
-    l := EmoteDetect.Learned
     try {
-        IniWrite(l.R, SETTINGS, "MVSD-Maus", "BannerR")
-        IniWrite(l.G, SETTINGS, "MVSD-Maus", "BannerG")
-        IniWrite(l.B, SETTINGS, "MVSD-Maus", "BannerB")
-        IniWrite(l.RelY, SETTINGS, "MVSD-Maus", "BannerRelY")
-        IniWrite(l.RelH, SETTINGS, "MVSD-Maus", "BannerRelH")
+        DirCreate(INSTALL_DIR)
+        IniWrite(EmoteDetect.BannerSig, SETTINGS, "MVSD-Maus", "BannerSig")
+        IniWrite(result.Rows, SETTINGS, "MVSD-Maus", "BannerRows")
+        ; Alte Farb-Anlernung entfernen, damit sie nicht dazwischenfunkt.
+        try IniDelete(SETTINGS, "MVSD-Maus", "BannerR")
     } catch as err
         LogEmoteError("Banner anlernen speichern", err)
     App.EmoteArmed := true
     App.EmoteSeen := false
-    MsgBox(result.Text "`n`nDie Erkennung sucht jetzt nur noch an dieser Stelle nach dieser Farbe.", "MVSD Maus - Banner anlernen", "Iconi")
+    LogEmoteTrace("Sieg-Banner angelernt: " result.Text)
+    MsgBox(result.Text "`n`nAb jetzt loest nur noch dieses Bild das Emote aus.", "MVSD Maus - Banner anlernen", "Iconi")
+}
+
+; Fragt, bis wohin der aufgenommene Bildbereich reichen soll:
+; Maus UNTER das Banner stellen, Leertaste druecken. Abbruch mit Esc.
+EmotePickRegion(rect) {
+    MsgBox("Banner-Bild ist gespeichert.`n`nJetzt die Maus UNTER das Banner stellen -"
+        . " an die Stelle, wo das Banner aufhoert - und Leertaste druecken.`n`nAbbrechen: Esc.", "MVSD Maus - Bereich festlegen", "Iconi")
+    loop {
+        if GetKeyState("Esc", "P")
+            return {Ok: false, Text: "Abgebrochen - das Banner wurde nicht gespeichert."}
+        point := Buffer(8, 0)
+        if !DllCall("GetCursorPos", "Ptr", point)
+            return {Ok: false, Text: "Die Mausposition konnte nicht gelesen werden."}
+        py := NumGet(point, 4, "Int")
+        if GetKeyState("Space", "P") {
+            rel := (py - rect.Top) / rect.Height
+            if (rel < 0.12)
+                rel := 0.12
+            if (rel > 0.99)
+                rel := 0.99
+            return {Ok: true, Bottom: rel}
+        }
+        Sleep(30)
+    }
+}
+
+; Lernt das Emote-Rad und die Klickposition: wahrend das Rad offen ist, die
+; Maus auf das gewuenschte Emote stellen und Strg+Umschalt+F6 druecken.
+; Danach klickt der Ablauf genau dorthin - unabhaengig von Slot-Buttons.
+EmoteLearnWheel(*) {
+    global App, SETTINGS, INSTALL_DIR
+    hwnd := EmoteDialogWindow()
+    if !hwnd {
+        MsgBox("Bitte das Roblox-Fenster aktivieren, das Emote-Rad oeffnen, die Maus auf das gewuenschte Emote stellen und dann Strg+Umschalt+F6 druecken.", "MVSD Maus - Rad anlernen", "Iconi")
+        return
+    }
+    rect := EmoteDetect.ClientOf(hwnd)
+    if !rect {
+        MsgBox("Das Fenster konnte nicht gelesen werden.", "MVSD Maus - Rad anlernen", "Icon!")
+        return
+    }
+    point := Buffer(8, 0)
+    if !DllCall("GetCursorPos", "Ptr", point) {
+        MsgBox("Die Mausposition konnte nicht gelesen werden.", "MVSD Maus - Rad anlernen", "Icon!")
+        return
+    }
+    px := NumGet(point, 0, "Int"), py := NumGet(point, 4, "Int")
+    result := EmoteDetect.LearnWheel(rect, px, py)
+    if !result.Ok {
+        MsgBox(result.Text, "MVSD Maus - Rad anlernen", "Icon!")
+        return
+    }
+    try {
+        DirCreate(INSTALL_DIR)
+        IniWrite(EmoteDetect.WheelSig, SETTINGS, "MVSD-Maus", "WheelSig")
+        IniWrite(EmoteDetect.ClickRelX, SETTINGS, "MVSD-Maus", "ClickRelX")
+        IniWrite(EmoteDetect.ClickRelY, SETTINGS, "MVSD-Maus", "ClickRelY")
+    } catch as err
+        LogEmoteError("Rad anlernen speichern", err)
+    LogEmoteTrace("Emote-Rad angelernt: " result.Text)
+    MsgBox(result.Text "`n`nDer Ablauf klickt ab jetzt genau dorthin.", "MVSD Maus - Rad anlernen", "Iconi")
+}
+
+; Fenster fuer Anlernen/Diagnose: bevorzugt das MVSD-Fenster, sonst das
+; Vordergrundfenster (aber nie das eigene Einstellungsfenster).
+EmoteDialogWindow() {
+    global App
+    fg := MvsdWindows.Foreground()
+    if App.Mode.On && App.Mode.Window
+        return App.Mode.Window
+    if fg && fg != A_ScriptHwnd && !(App.Window && fg = App.Window.Hwnd)
+        return fg
+    return 0
 }
 
 ; Manueller Ausloeser: fuehrt den Emote-Ablauf ohne Farberkennung aus.
@@ -1509,12 +1603,17 @@ EmoteSafetyRelease() {
 OpenEmoteWheel() {
     global App
     App.EmoteStep := "Rad oeffnen"
+    ; Vergleichsbasis VOR dem Oeffnen: das vollstaendige Raster. Damit laesst
+    ; sich hinterher messen, wie stark sich das Bild durch das Rad veraendert hat.
     rect := EmoteDetect.ClientOf(App.EmoteTargetWindow)
+    App.EmoteRadBase := 0
     if rect
-        App.EmoteRadBase := EmoteDetect.Sample(rect)
+        App.EmoteRadBase := EmoteDetect.CaptureFullGrid(rect)
+    ; Tap: kurz druecken und loslassen. Roblox reagiert auf das Loslassen der
+    ; Taste; ein 80 ms langes Halten war zu kurz, das Rad blieb zu.
     try SendEvent("{Blind}{r down}")
     App.EmoteRDown := true
-    Sleep(80)
+    Sleep(45)
     try SendEvent("{Blind}{r up}")
     App.EmoteRDown := false
 }
@@ -1551,45 +1650,76 @@ EmotePanelPollInner() {
     }
     elapsed := A_TickCount - App.EmotePhase2Start
     changed := 0
-    if App.EmoteRadBase
-        changed := EmoteDetect.ChangedPct(rect, App.EmoteRadBase)
-    ; Ab 400 ms zaehlt zusaetzlich das klassische Panel-Muster als Beweis.
+    if App.EmoteRadBase {
+        now := EmoteDetect.CaptureFullGrid(rect)
+        if now {
+            diff := 0
+            for i, c in now {
+                if !EmoteDetect.NearColor(c, App.EmoteRadBase[i], 24)
+                    diff++
+            }
+            changed := Round(100 * diff / now.Length)
+        }
+    }
+    ; Gelerntes Rad: Das Bild muss wieder so aussehen wie beim Anlernen.
+    wheelMatch := -1
+    if (EmoteDetect.WheelSig != "")
+        wheelMatch := EmoteDetect.SigMatch(rect, EmoteDetect.WheelSig, 0.15, 0.85, 36)
+    ; Ohne gelerntes Rad zaehlt zusaetzlich das klassische Panel-Muster.
     panel := 0
-    if (elapsed > 400) {
+    if (elapsed > 250) {
         panel := EmoteDetect.PanelBBox(rect)
         if panel
             changed := max(changed, 40)
     }
-    if (changed >= 35) {
+    open := false
+    how := ""
+    if (EmoteDetect.WheelSig != "") {
+        if (wheelMatch >= EmoteDetect.WheelThreshold) {
+            open := true
+            how := "gelerntes Rad passt (" wheelMatch "%)"
+        } else if (changed >= 35 && elapsed > 300) {
+            open := true
+            how := "Bildaenderung " changed "%"
+        }
+    } else if (changed >= 35) {
+        open := true
+        how := "Bildaenderung " changed "%"
+    }
+    if open {
         ; Rad ist offen: kurz warten, bis die Auswahl ruhig steht, dann klicken.
         if !App.EmoteClickedAt
             App.EmoteClickedAt := A_TickCount
         if (A_TickCount - App.EmoteClickedAt < 140)
             return
-        App.EmoteStep := "Slot anklicken"
-        if panel {
+        App.EmoteStep := "Emote anklicken"
+        if (EmoteDetect.WheelSig != "") {
+            ; Gelernte Klickposition - exakt das Emote, das beim Anlernen
+            ; unter der Maus stand.
+            point := EmoteDetect.LearnedClickPoint(rect)
+        } else if panel {
             center := EmoteDetect.PanelCenter(panel)
             point := EmoteDetect.SlotPoint(center, center.R, App.EmoteSlot)
         } else {
-            ; Ohne erkanntes Panel: Radmitte = Fenstermitte, Radius aus der
-            ; Fensterhoehe. Immer noch besser als ein Klick irgendwohin.
             center := {X: rect.Left + Round(rect.Width / 2),
                        Y: rect.Top + Round(rect.Height / 2),
                        R: Round(rect.Height * 0.18)}
             point := EmoteDetect.SlotPoint(center, center.R, App.EmoteSlot)
         }
-        LogEmoteTrace("Rad offen (Bildaenderung " changed "%) - Klick auf "
-            . App.EmoteSlot " bei " point.X "," point.Y)
+        LogEmoteTrace("Rad offen (" how ") - Klick bei " point.X "," point.Y)
         try {
             DllCall("SetCursorPos", "Int", point.X, "Int", point.Y)
-            Sleep(40)
-            SendEvent("{Blind}{LButton down}{LButton up}")
+            Sleep(50)
+            SendEvent("{Blind}{LButton down}")
+            Sleep(35)
+            SendEvent("{Blind}{LButton up}")
             Sleep(40)
         }
         return CleanupEmoteFlow()
     }
-    if (elapsed > 1800) {
-        LogEmoteTrace("Abgebrochen: Emote-Rad hat sich nicht geoeffnet (Bildaenderung " changed "%)")
+    if (elapsed > 3000) {
+        LogEmoteTrace("Abgebrochen: Emote-Rad hat sich nicht geoeffnet (Bildaenderung "
+            . changed "% , Rad-Vergleich " wheelMatch "%)")
         return AbortEmoteFlow()
     }
 }

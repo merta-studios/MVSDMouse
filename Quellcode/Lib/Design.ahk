@@ -153,7 +153,7 @@ RenderPanel() {
         SetButtonKind(btn, !App.EmoteEnabled ? "quiet" : selected ? "soft" : "secondary")
     }
     App.EmoteHelp.Text := App.EmoteEnabled
-        ? "Sieg-Banner · sperrt W A S D + Leertaste · öffnet das Rad und klickt den Slot · Strg+Umschalt+F7 lernt dein Banner an."
+        ? "Einmal anlernen: Strg+Umschalt+F7 (Banner) und Strg+Umschalt+F6 (Rad). Danach automatisch, mit Sperre für W A S D + Leertaste."
         : "Standardmäßig ausgeschaltet. Erkennung greift nur im MVSD Modus."
 }
 

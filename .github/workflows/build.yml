@@ -110,8 +110,8 @@ jobs:
                   machine = struct.unpack_from("<H", data, pe_off + 4)[0]
                   print("PE-Maschine: 0x%04X (%s)" % (machine, "x64" if machine == 0x8664 else "x86"))
 
-          if "2.5.0.0".encode("utf-16-le") not in data:
-              problems.append("Versionsressource 2.5.0.0 (UTF-16) fehlt")
+          if "2.6.0.0".encode("utf-16-le") not in data:
+              problems.append("Versionsressource 2.6.0.0 (UTF-16) fehlt")
           if "AUTOMATISCHES EMOTE".encode("utf-8") not in data:
               problems.append("Emote-Oberflaechentext (UTF-8) fehlt")
           if b"EmoteCheck" not in data:
@@ -122,14 +122,16 @@ jobs:
                          b"ShowFallbackWindow", b"RestoreWindow", b"LogStartError",
                          b"SuppressMoveKeys", b"AlwaysActive", b"EmoteLearn",
                          b"EmoteSafetyRelease", b"OpenEmoteWheel", b"ChangedPct",
-                         b"SampleGrid", b"ShowEmoteLog"]:
+                         b"SampleGrid", b"ShowEmoteLog",
+                         b"EmoteLearnWheel", b"EmotePickRegion", b"SigMatch",
+                         b"SigSample", b"SigEncode", b"SigDecode", b"LearnedClickPoint"]:
               if needle not in data:
                   problems.append("Rettungsfunktion fehlt: " + needle.decode())
           # Die Plakette wird zur Laufzeit aus APP_VERSION gebaut ("v" + Version).
           # Geprueft wird darum der String APP_VERSION selbst, nicht die fertige
           # Plakette: "v2.2.1" entsteht erst im Fenster.
-          if b'APP_VERSION := "2.5.0"' not in data:
-              problems.append("APP_VERSION 2.5.0 fehlt in der EXE")
+          if b'APP_VERSION := "2.6.0"' not in data:
+              problems.append("APP_VERSION 2.6.0 fehlt in der EXE")
           if b"v2.1" in data:
               problems.append("Alte Versionsplakette v2.1 steckt noch in der EXE")
           # A_TickCount64 existiert in AHK v2 nicht und liess den Emote-Ablauf
@@ -146,6 +148,10 @@ jobs:
               problems.append("Alter Banner-Zaehler (BannerHits) steckt noch in der EXE")
           if b"EmoteBlockEnd" in data:
               problems.append("Alter Zwei-Phasen-Ablauf (EmoteBlockEnd) steckt noch in der EXE")
+          if b"BannerSig" not in data:
+              problems.append("Bild-Raster-Anlernen (BannerSig) fehlt")
+          if b"WheelSig" not in data:
+              problems.append("Rad-Anlernen (WheelSig) fehlt")
           if b"A_TickCount64" in data:
               problems.append("Ungueltige Variable A_TickCount64 steckt noch in der EXE")
           if "MVSD Maus".encode("utf-16-le") not in data:
@@ -155,7 +161,7 @@ jobs:
               for p in problems:
                   print("FAIL:", p, file=sys.stderr)
               sys.exit(1)
-          print("OK: %d Byte, PE, Version 2.5.0.0, Emote-Modul" % len(data))
+          print("OK: %d Byte, PE, Version 2.6.0.0, Emote-Modul" % len(data))
           PY
 
       - name: Neuen EXE übernehmen
@@ -205,7 +211,7 @@ jobs:
             exit 0
           fi
           git add MVSD-Maus.exe SHA256SUMS.txt
-          git commit -m "CI: MVSD-Maus.exe 2.5.0.0 gebaut [skip ci]"
+          git commit -m "CI: MVSD-Maus.exe 2.6.0.0 gebaut [skip ci]"
           git push origin "HEAD:${{ github.ref_name }}"
 
       - name: Debug-Log auf Orphan-Branch (nur bei Fehler)
